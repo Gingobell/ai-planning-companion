@@ -30,7 +30,7 @@ Status values: **Done**, **Configured** (set up, real usage evidence still neede
 | Requirement | Status | Evidence or next step |
 | --- | --- | --- |
 | Comprehensive CLAUDE.md with modular @imports, conventions, architecture, testing strategy; evolution visible in git | Done | [CLAUDE.md](../../CLAUDE.md) imports the PRD and the TDD protocol; history in `git log -- CLAUDE.md`; original `/init` output in [docs/evidence/01-init/](../evidence/01-init/) |
-| Auto-memory usage | Not started | Record real use when it happens |
+| Auto-memory usage | Done | Two workflow memories used in later Sprint 1 sessions, in `docs/evidence/12-memory/auto-memory.txt` |
 | At least 2 custom skills in `.claude/skills/`, with team usage evidence and at least one iterated v1 to v2 from real use (the Excellent rubric asks for 2+ iterated skills) | Partial | Jingyi: `clear-review` in `.claude/skills/clear-review/` (#28), v2 from real use on #65 to #70, evidence in `docs/evidence/11-skills/clear-review.txt`. Sihui: `tdd-cycle` v1 in `.claude/skills/tdd-cycle/` (#44); real use and v2 planned with the preference rules (#36) |
 | At least 2 hooks in `.claude/settings.json`: one PreToolUse or PostToolUse, one quality gate | Configured | PreToolUse partner check before `git push`, PostToolUse lint and Stop test gate, see "Hooks" in [CLAUDE.md](../../CLAUDE.md); record first real runs in `docs/evidence/` |
 | At least 1 MCP server, shared `.mcp.json`, real workflow evidence | Planned | Playwright MCP server for simulated-user acceptance testing, see [p3-work-split.md](p3-work-split.md) |
