@@ -1,11 +1,19 @@
 import { Temporal } from "temporal-polyfill";
 import { planCapture } from "@/domain/capture/plan-capture";
 import {
+  applyAvailabilityAnswers,
+  availabilityQuestionId,
+  type AvailabilityAnswer,
+} from "@/domain/clarification/availability-question";
+import {
   applyDeadlineAnswers,
   chooseDeadlineQuestions,
-  type DeadlineQuestion,
+  MAX_QUESTIONS_PER_REPLY,
+  type DeadlineAnswer,
 } from "@/domain/clarification/deadline-questions";
-import type { Goal, Id, OpenQuestion, Task } from "@/domain/records";
+import { applyEffortAnswers, effortQuestionId, type EffortAnswer } from "@/domain/clarification/effort-questions";
+import type { Goal, Id, IsoWeekday, OpenQuestion, Task, TimeBlock, WeeklyAvailability } from "@/domain/records";
+import { nextSchedulingSteps, type SchedulingStep } from "@/domain/scheduling/next-steps";
 import type { SaveResult } from "@/domain/repositories";
 import type { ScopedRepositories } from "@/data/scoped-repositories";
 import { generateValidated, type LanguageModel, type ValidatedResult } from "@/llm/language-model";
@@ -15,7 +23,13 @@ import {
   captureSystemPrompt,
   type CaptureExtractionOutput,
 } from "@/server/chat/capture-schema";
-import { replyPrompt, replySchema, replySystemPrompt, type ReplyFacts } from "@/server/chat/reply-schema";
+import {
+  replyPrompt,
+  replySchema,
+  replySystemPrompt,
+  type ReplyFacts,
+  type ReplyQuestion,
+} from "@/server/chat/reply-schema";
 
 export interface CaptureMessageInput {
   repos: ScopedRepositories;
@@ -65,26 +79,76 @@ export function describeDeadline(at: string, timeZone: string): string {
   });
 }
 
+// A time as the user reads it, such as "10:00 AM".
+function describeTime(at: string, timeZone: string): string {
+  return Temporal.Instant.from(at)
+    .toZonedDateTimeISO(timeZone)
+    .toLocaleString("en-US", { hour: "numeric", minute: "2-digit" });
+}
+
+// A block as the user reads it, such as "Tue, Nov 24, 10:00 AM to 12:00 PM".
+export function describeBlock(block: { start: string; end: string }, timeZone: string): string {
+  return `${describeDeadline(block.start, timeZone)} to ${describeTime(block.end, timeZone)}`;
+}
+
+// A duration as the user reads it, such as "1 hour 30 minutes".
+export function describeMinutes(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  const part = (n: number, unit: string) => (n === 0 ? [] : [`${n} ${unit}${n === 1 ? "" : "s"}`]);
+  return [...part(hours, "hour"), ...part(rest, "minute")].join(" ");
+}
+
+const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+function describeAvailability(availability: WeeklyAvailability): string {
+  return Object.entries(availability)
+    .filter(([, windows]) => windows.length > 0)
+    .map(([day, windows]) => `${DAY_NAMES[Number(day) - 1]} ${windows.map((w) => `${w.start} to ${w.end}`).join(", ")}`)
+    .join("; ");
+}
+
+function templateQuestion(question: ReplyQuestion): string {
+  switch (question.topic) {
+    case "deadline":
+      return question.suggestedTarget === undefined
+        ? `When is "${question.task}" due? If there is no fixed date, I can suggest a target.`
+        : `Shall we aim for ${question.suggestedTarget} as the target for "${question.task}"?`;
+    case "effort":
+      return question.suggestedEstimate === undefined
+        ? `How long will "${question.task}" take? If you are not sure, I can estimate it.`
+        : `I estimate "${question.task}" takes about ${question.suggestedEstimate}. Does that work for you?`;
+    case "availability":
+      return `When do you usually work, so I can plan "${question.task}"? For example, weekdays 9:00 to 17:00.`;
+  }
+}
+
 // The template reply, used when the model cannot word it. Built from the same facts the model gets.
-function templateReply(facts: ReplyFacts): { reply: string; questions: string[] } {
+function templateReply(facts: ReplyFacts): { reply: string; questions: string[]; answerOptions?: string[] } {
   const items = [
     ...facts.saved.goals.map((title) => `goal "${title}"`),
     ...facts.saved.tasks.map(({ title, due }) =>
       due === undefined ? `task "${title}"` : `task "${title}", due ${due}`,
     ),
   ];
+  const nothingElse =
+    facts.deadlinesSet.length + facts.estimatesSet.length + facts.blocksBooked.length + facts.blocksProposed.length ===
+      0 && facts.workingHoursSet === undefined;
   const confirmations = [
-    ...(items.length === 0 && facts.deadlinesSet.length === 0
-      ? ["I did not find a goal or task in that message."]
-      : []),
+    ...(items.length === 0 && nothingElse ? ["I did not find a goal or task in that message."] : []),
     ...(items.length === 0 ? [] : [`Saved ${items.join("; ")}.`]),
     ...facts.deadlinesSet.map(({ task, due, kind }) => `Set the ${kind} of "${task}" to ${due}.`),
+    ...facts.estimatesSet.map(({ task, duration, kind }) => `Saved ${kind} for "${task}": ${duration}.`),
+    ...(facts.workingHoursSet === undefined ? [] : [`Saved your working hours: ${facts.workingHoursSet}.`]),
+    ...facts.blocksBooked.map(({ task, when }) => `Booked "${task}" for ${when}.`),
+    ...facts.blocksProposed.map(({ task, when }) => `I suggest working on "${task}" ${when}.`),
+    ...facts.noFit.map(({ task, reason }) =>
+      reason === "deadline passed"
+        ? `The deadline of "${task}" has passed, so I did not plan a block.`
+        : `"${task}" does not fit in your working hours before its deadline.`,
+    ),
   ];
-  const questions = facts.questions.map(({ task, suggestedTarget }) =>
-    suggestedTarget === undefined
-      ? `When is "${task}" due? If there is no fixed date, I can suggest a target.`
-      : `Shall we aim for ${suggestedTarget} as the target for "${task}"?`,
-  );
+  const questions = facts.questions.map(templateQuestion);
   return { reply: [...confirmations, ...questions].join(" "), questions };
 }
 
@@ -100,52 +164,40 @@ async function phraseReply(model: LanguageModel, facts: ReplyFacts) {
   return fits ? phrased.value : templateReply(facts);
 }
 
-interface ReplyFactsInput {
-  text: string;
-  goals: Goal[];
-  tasks: Task[];
-  // Earlier tasks whose deadline this message set.
-  updatedTasks: Task[];
-  asked: DeadlineQuestion[];
-  titleOf: (taskId: Id) => string;
-  due: (at: string) => string;
-}
-
-function replyFacts(input: ReplyFactsInput): ReplyFacts {
-  const { due } = input;
-  return {
-    userMessage: input.text,
-    saved: {
-      goals: input.goals.map((goal) => goal.title),
-      tasks: input.tasks.map((task) => ({
-        title: task.title,
-        ...(task.deadline === undefined ? {} : { due: due(task.deadline.at) }),
-      })),
-    },
-    deadlinesSet: input.updatedTasks.flatMap(({ title, deadline }) =>
-      deadline === undefined
-        ? []
-        : [{ task: title, due: due(deadline.at), kind: deadline.source === "agreed" ? "agreed target" : "due date" }],
-    ),
-    questions: input.asked.map((question) => ({
-      task: input.titleOf(question.taskId),
-      ...(question.proposedDeadline === undefined ? {} : { suggestedTarget: due(question.proposedDeadline) }),
-    })),
-  };
-}
-
-const openDeadlineQuestion = (question: OpenQuestion) => question.status === "open" && question.topic === "deadline";
+const OPEN_TOPICS = new Set<OpenQuestion["topic"]>(["deadline", "effort", "availability"]);
+const isOpen = (question: OpenQuestion) => question.status === "open" && OPEN_TOPICS.has(question.topic);
 const byId = (a: { id: Id }, b: { id: Id }) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
-// Saves the user's message first, then the goals and tasks the model finds in it (PRD US-01, US-06).
-// The assistant's reply is saved last, so its presence means the capture finished: a resend of the
-// same message returns the saved result without asking the model again.
+const DEADLINE_REPLIES = new Set(["gave-date", "no-deadline", "agrees", "declines"]);
+const EFFORT_REPLIES = new Set(["gave-duration", "not-sure", "agrees", "declines"]);
+const AVAILABILITY_REPLIES = new Set(["gave-hours", "not-sure"]);
+type ExtractedAnswer = NonNullable<CaptureExtractionOutput["answers"]>[number];
+
+// The model reads one list of open questions; each answer goes to the rules of its question's topic.
+function answersFor<T>(
+  answers: ExtractedAnswer[],
+  questions: OpenQuestion[],
+  topic: OpenQuestion["topic"],
+  replies: Set<string>,
+): T[] {
+  return answers.filter(
+    (answer) => questions[answer.questionIndex]?.topic === topic && replies.has(answer.reply),
+  ) as unknown as T[];
+}
+
+const toWeekdays = (days: number[]) => days as IsoWeekday[];
+
+// Saves the user's message first, then the goals and tasks the model finds in it (PRD US-01, US-06), then
+// the answers to earlier questions, then what comes next for each task with a deadline: how long it takes,
+// when the user works, or a proposed time block (US-02). The assistant's reply is saved last, so its presence
+// means the capture finished: a resend of the same message returns the saved result without asking again.
 export async function captureMessage(input: CaptureMessageInput): Promise<CaptureMessageResult> {
   const { repos, model, userId, messageId, text, now, timeZone } = input;
   const localNow = Temporal.Instant.from(now).toZonedDateTimeISO(timeZone);
   const chatDate = localNow.toPlainDate().toString();
+  const thisReply = replyId(messageId);
 
-  const finished = await repos.messages.get(replyId(messageId));
+  const finished = await repos.messages.get(thisReply);
   if (finished !== undefined) {
     const goals = fromMessage(await repos.goals.list(), messageId);
     const tasks = fromMessage(await repos.tasks.list(), messageId);
@@ -155,10 +207,15 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
   // Questions created by an earlier attempt at this same message are not shown as questions to answer.
   const fromThisMessage = (question: OpenQuestion) => question.id.startsWith(`${messageId}:`);
   const earlierQuestions = (await repos.openQuestions.list()).filter((question) => !fromThisMessage(question));
-  const openQuestions = earlierQuestions.filter(openDeadlineQuestion).sort(byId);
+  const openQuestions = earlierQuestions.filter(isOpen).sort(byId);
   // A button pressed on a question that was answered meanwhile (another tab, an older reply) does nothing.
   const choiceIndex = input.choice && openQuestions.findIndex((question) => question.id === input.choice?.questionId);
   if (choiceIndex === -1) return { kind: "question-closed" };
+  // The same for a block: Accept or Another time counts only on the proposal the user saw.
+  const chosenBlock = input.blockChoice && (await repos.timeBlocks.get(input.blockChoice.blockId));
+  const blockStillShown =
+    chosenBlock !== undefined && chosenBlock.status === "proposed" && chosenBlock.start === input.blockChoice?.start;
+  if (input.blockChoice !== undefined && !blockStillShown) return { kind: "question-closed" };
 
   const saved = await repos.messages.save({
     id: messageId,
@@ -176,25 +233,35 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
   const due = (at: string) => describeDeadline(at, timeZone);
 
   // A button press is already an exact answer, so the model is not asked to read it.
+  const exact = (answers: ExtractedAnswer[]): ValidatedResult<CaptureExtractionOutput> => ({
+    kind: "ok",
+    value: { items: [], answers },
+  });
   const extraction: ValidatedResult<CaptureExtractionOutput> =
-    input.choice === undefined || choiceIndex === undefined
-      ? await generateValidated(
-          model,
-          {
-            system: captureSystemPrompt(),
-            prompt: capturePrompt(
-              text,
-              localNow.toPlainDateTime().toString(),
-              timeZone,
-              openQuestions.map((question) => ({
-                taskTitle: titleOf(question.taskId, tasksBefore),
-                ...(question.proposedDeadline === undefined ? {} : { suggestedTarget: due(question.proposedDeadline) }),
-              })),
-            ),
-          },
-          captureExtractionSchema,
-        )
-      : { kind: "ok", value: { items: [], answers: [{ questionIndex: choiceIndex, reply: input.choice.reply }] } };
+    input.blockChoice !== undefined
+      ? exact([])
+      : input.choice !== undefined && choiceIndex !== undefined
+        ? exact([{ questionIndex: choiceIndex, reply: input.choice.reply }])
+        : await generateValidated(
+            model,
+            {
+              system: captureSystemPrompt(),
+              prompt: capturePrompt(
+                text,
+                localNow.toPlainDateTime().toString(),
+                timeZone,
+                openQuestions.map((question) => ({
+                  topic: question.topic,
+                  taskTitle: titleOf(question.taskId, tasksBefore),
+                  ...(question.proposedDeadline === undefined
+                    ? {}
+                    : { suggestedTarget: due(question.proposedDeadline) }),
+                  ...(question.proposedMinutes === undefined ? {} : { suggestedMinutes: question.proposedMinutes }),
+                })),
+              ),
+            },
+            captureExtractionSchema,
+          );
   if (extraction.kind === "unavailable") return { kind: "model-unavailable" };
   if (extraction.kind === "invalid-output") return { kind: "model-invalid-output" };
 
@@ -207,67 +274,233 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
   const goals = fromMessage(await repos.goals.list(), messageId);
   const tasks = fromMessage(await repos.tasks.list(), messageId);
 
-  // Answers to earlier deadline questions (PRD US-01): a named date is saved, a suggested target waits for "yes".
-  const changes = applyDeadlineAnswers(extraction.value.answers ?? [], {
+  // Answers to earlier questions, each by the rules of its topic: a named date or duration is saved, a
+  // suggestion waits for "yes", and only working hours the user states become availability.
+  const answers = extraction.value.answers ?? [];
+  const deadlineChanges = applyDeadlineAnswers(
+    answersFor<DeadlineAnswer>(answers, openQuestions, "deadline", DEADLINE_REPLIES),
+    { questions: openQuestions, tasks: tasksBefore, now, timeZone },
+  );
+  const effortChanges = applyEffortAnswers(answersFor<EffortAnswer>(answers, openQuestions, "effort", EFFORT_REPLIES), {
     questions: openQuestions,
     tasks: tasksBefore,
-    now,
-    timeZone,
   });
-  const asked = chooseDeadlineQuestions({ newTasks: tasks, existing: earlierQuestions, followUps: changes.followUps });
-  const askedIds = new Set(asked.map((question) => question.id));
-  // Follow-ups asked again now show their answers under this reply.
-  const questionUpdates = new Map(changes.questions.map((question) => [question.id, question]));
-  for (const followUp of changes.followUps) {
-    if (askedIds.has(followUp.id)) questionUpdates.set(followUp.id, { ...followUp, askedIn: replyId(messageId) });
+  const user = await repos.user.get();
+  if (user === undefined) return { kind: "save-failed" };
+  const availabilityChanges = applyAvailabilityAnswers(
+    answersFor<AvailabilityAnswer>(answers, openQuestions, "availability", AVAILABILITY_REPLIES).map((answer) => ({
+      ...answer,
+      ...(answer.windows === undefined
+        ? {}
+        : { windows: answer.windows.map((window) => ({ ...window, days: toWeekdays(window.days) })) }),
+    })),
+    { questions: openQuestions, user },
+  );
+
+  const askedDeadlines = chooseDeadlineQuestions({
+    newTasks: tasks,
+    existing: earlierQuestions,
+    followUps: deadlineChanges.followUps,
+  });
+  // Effort and working-hours questions still open after this message are asked again under this reply.
+  const otherFollowUps = [...effortChanges.followUps, ...availabilityChanges.followUps].slice(
+    0,
+    Math.max(0, MAX_QUESTIONS_PER_REPLY - askedDeadlines.length),
+  );
+  const reasked = new Set([...askedDeadlines.map((q) => q.id), ...otherFollowUps.map((q) => q.id)]);
+  const followUpIds = new Set(
+    [...deadlineChanges.followUps, ...effortChanges.followUps, ...availabilityChanges.followUps].map((q) => q.id),
+  );
+
+  const questionUpdates = new Map(
+    [...deadlineChanges.questions, ...effortChanges.questions, ...availabilityChanges.questions].map((q) => [q.id, q]),
+  );
+  for (const followUp of [...deadlineChanges.followUps, ...effortChanges.followUps, ...availabilityChanges.followUps]) {
+    if (reasked.has(followUp.id))
+      questionUpdates.set(followUp.id, { ...(questionUpdates.get(followUp.id) ?? followUp), askedIn: thisReply });
   }
-  for (const task of changes.tasks) if (!isKept(await repos.tasks.save(task))) return { kind: "save-failed" };
+  const taskUpdates = new Map<Id, Task>();
+  for (const task of [...deadlineChanges.tasks, ...effortChanges.tasks]) {
+    taskUpdates.set(task.id, { ...(taskUpdates.get(task.id) ?? task), ...task });
+  }
+  for (const task of taskUpdates.values()) if (!isKept(await repos.tasks.save(task))) return { kind: "save-failed" };
   for (const question of questionUpdates.values()) {
     if (!isKept(await repos.openQuestions.save(question))) return { kind: "save-failed" };
   }
+  let currentUser = user;
+  if (availabilityChanges.user !== undefined) {
+    const savedUser = await repos.user.save(availabilityChanges.user);
+    if (savedUser.kind !== "saved") return { kind: "save-failed" };
+    currentUser = savedUser.record;
+  }
 
-  const facts = replyFacts({
-    text,
-    goals,
-    tasks,
-    updatedTasks: changes.tasks,
-    asked,
-    titleOf: (taskId) => titleOf(taskId, [...tasksBefore, ...tasks]),
-    due,
+  // A block button: Accept books the proposal; Another time drops it and looks again after it ends.
+  const booked: TimeBlock[] = [];
+  let rejected: TimeBlock | undefined;
+  if (input.blockChoice !== undefined && chosenBlock !== undefined) {
+    if (input.blockChoice.reply === "accept") {
+      const accepted = await repos.timeBlocks.save({ ...chosenBlock, status: "accepted" });
+      if (accepted.kind !== "saved") return { kind: "save-failed" };
+      booked.push(accepted.record);
+    } else {
+      await repos.timeBlocks.remove(chosenBlock.id);
+      rejected = chosenBlock;
+    }
+  }
+
+  // What comes next for the tasks this message touched (PRD US-06: once a task has a deadline, propose a block).
+  const latestTasks = await repos.tasks.list();
+  const touchedIds = [
+    ...tasks.map((task) => task.id),
+    ...taskUpdates.keys(),
+    ...(availabilityChanges.user === undefined
+      ? []
+      : availabilityChanges.questions.flatMap((question) => (question.taskId === undefined ? [] : [question.taskId]))),
+    ...(rejected === undefined ? [] : [rejected.taskId]),
+  ];
+  const candidates = [...new Set(touchedIds)].flatMap((id) => latestTasks.filter((task) => task.id === id));
+  const allQuestions = (await repos.openQuestions.list()).filter((question) => !fromThisMessage(question));
+  const laterThan = (a: string, b: string) => (Temporal.Instant.compare(a, b) > 0 ? a : b);
+  const steps: SchedulingStep[] = nextSchedulingSteps({
+    tasks: candidates,
+    user: currentUser,
+    blocks: await repos.timeBlocks.list(),
+    commitments: await repos.fixedCommitments.list(),
+    questions: allQuestions,
+    now: rejected === undefined ? now : laterThan(now, rejected.end),
+    limit: MAX_QUESTIONS_PER_REPLY - askedDeadlines.length - otherFollowUps.length,
+    ...(rejected === undefined ? {} : { rejected: [rejected] }),
   });
-  const { reply, questions } = await phraseReply(model, facts);
 
-  // New questions are saved before the reply (PRD US-06: a question survives a closed window).
-  // Follow-ups already exist; a retry finds its earlier question by id and keeps it.
-  const followUpIds = new Set(changes.followUps.map((question) => question.id));
-  const newQuestion = (question: DeadlineQuestion, wording: string): OpenQuestion => ({
+  // Proposed blocks are saved before the reply, like questions (they wait for Accept).
+  const proposals = steps.flatMap((step) => (step.kind === "propose" ? [step] : []));
+  for (const { block } of proposals) if (!isKept(await repos.timeBlocks.save(block))) return { kind: "save-failed" };
+
+  const allTasks = [...latestTasks];
+  const title = (taskId: Id | undefined) => titleOf(taskId, allTasks);
+  const questionOf = (question: OpenQuestion): ReplyQuestion => {
+    const latest = questionUpdates.get(question.id) ?? question;
+    switch (latest.topic) {
+      case "deadline":
+        return {
+          topic: "deadline",
+          task: title(latest.taskId),
+          ...(latest.proposedDeadline === undefined ? {} : { suggestedTarget: due(latest.proposedDeadline) }),
+        };
+      case "effort":
+        return {
+          topic: "effort",
+          task: title(latest.taskId),
+          ...(latest.proposedMinutes === undefined
+            ? {}
+            : { suggestedEstimate: describeMinutes(latest.proposedMinutes) }),
+        };
+      case "availability":
+        return { topic: "availability", task: title(latest.taskId) };
+    }
+  };
+  // New questions from the scheduling steps, as records to save once they are worded.
+  const newAsks = steps.flatMap((step): OpenQuestion[] =>
+    step.kind === "ask-effort" || step.kind === "ask-availability"
+      ? [
+          {
+            id: step.kind === "ask-effort" ? effortQuestionId(step.task.id) : availabilityQuestionId(step.task.id),
+            userId,
+            version: 0,
+            taskId: step.task.id,
+            topic: step.kind === "ask-effort" ? "effort" : "availability",
+            question: "",
+            status: "open",
+            askedIn: thisReply,
+          },
+        ]
+      : [],
+  );
+  const deadlineAsks: OpenQuestion[] = askedDeadlines.map((question) => ({
     id: question.id,
     userId,
     version: 0,
     taskId: question.taskId,
     topic: "deadline",
-    question: wording,
+    question: "",
     status: "open",
-    askedIn: replyId(messageId),
-  });
+    askedIn: thisReply,
+    ...(question.proposedDeadline === undefined ? {} : { proposedDeadline: question.proposedDeadline }),
+  }));
+  const asked = [...deadlineAsks, ...otherFollowUps, ...newAsks];
+
+  const updatedTasks = [...taskUpdates.values()];
+  const facts: ReplyFacts = {
+    userMessage: text,
+    saved: {
+      goals: goals.map((goal) => goal.title),
+      tasks: tasks.map((task) => ({
+        title: task.title,
+        ...(task.deadline === undefined ? {} : { due: due(task.deadline.at) }),
+      })),
+    },
+    deadlinesSet: deadlineChanges.tasks.flatMap(({ title: name, deadline }) =>
+      deadline === undefined
+        ? []
+        : [{ task: name, due: due(deadline.at), kind: deadline.source === "agreed" ? "agreed target" : "due date" }],
+    ),
+    estimatesSet: updatedTasks.flatMap(({ id, title: name, estimatedMinutes, estimateSource }) =>
+      estimatedMinutes === undefined || !effortChanges.tasks.some((task) => task.id === id)
+        ? []
+        : [
+            {
+              task: name,
+              duration: describeMinutes(estimatedMinutes),
+              kind: estimateSource === "assistant" ? ("my estimate" as const) : ("your estimate" as const),
+            },
+          ],
+    ),
+    ...(availabilityChanges.user === undefined
+      ? {}
+      : { workingHoursSet: describeAvailability(availabilityChanges.user.availability) }),
+    blocksProposed: proposals.map(({ task, block }) => ({ task: task.title, when: describeBlock(block, timeZone) })),
+    blocksBooked: booked.map((block) => ({ task: title(block.taskId), when: describeBlock(block, timeZone) })),
+    noFit: steps.flatMap((step) =>
+      step.kind === "no-fit"
+        ? [
+            {
+              task: step.task.title,
+              reason:
+                step.reason === "deadline-passed"
+                  ? ("deadline passed" as const)
+                  : ("no free time before the deadline" as const),
+            },
+          ]
+        : [],
+    ),
+    questions: asked.map(questionOf),
+  };
+  const phrased = await phraseReply(model, facts);
+
+  // New questions are saved before the reply (PRD US-06: a question survives a closed window).
+  // Follow-ups already exist; a retry finds its earlier question by id and keeps it.
   for (const [index, question] of asked.entries()) {
     if (followUpIds.has(question.id)) continue;
-    if (!isKept(await repos.openQuestions.save(newQuestion(question, questions[index])))) {
-      return { kind: "save-failed" };
-    }
+    const options = question.topic === "availability" ? phrased.answerOptions : undefined;
+    const record: OpenQuestion = {
+      ...question,
+      question: phrased.questions[index] ?? "",
+      ...(options === undefined || options.length === 0 ? {} : { answerOptions: options }),
+    };
+    if (!isKept(await repos.openQuestions.save(record))) return { kind: "save-failed" };
   }
 
   // One millisecond after the user's message, so the day's messages sort in the order they were written.
   const replyAt = Temporal.Instant.from(now).add({ milliseconds: 1 }).toString();
   const replySaved = await repos.messages.save({
-    id: replyId(messageId),
+    id: thisReply,
     userId,
     version: 0,
     chatDate,
     role: "assistant",
-    text: reply,
+    text: phrased.reply,
     createdAt: replyAt,
   });
   if (!isKept(replySaved)) return { kind: "save-failed" };
-  return { kind: "captured", goals, tasks, reply };
+  return { kind: "captured", goals, tasks, reply: phrased.reply };
 }

@@ -277,14 +277,14 @@ describe("captureMessage", () => {
       ]);
     });
 
-    it("asks nothing about goals or tasks whose deadline the user stated", async () => {
-      const { result, requests } = send("msg-1", "Lab 5 is due Thursday; I want to land an internship.", [
+    it("asks no deadline question about goals or tasks whose deadline the user stated", async () => {
+      // The task with a deadline is asked how long it takes instead (#13).
+      const { result } = send("msg-1", "Lab 5 is due Thursday; I want to land an internship.", [
         extracted(lab, { kind: "goal", title: "Land an internship", category: "Career", horizon: "long" }),
-        phrased("Saved both."),
+        phrased("Saved both. How long will lab 5 take?", "How long will lab 5 take?"),
       ]);
       await result;
-      expect(await repos.openQuestions.list()).toEqual([]);
-      expect(requests[1].prompt).toContain('"questions":[]');
+      expect((await repos.openQuestions.list()).map((question) => question.topic)).toEqual(["effort"]);
     });
 
     it("uses a template question when the reply cannot be phrased", async () => {

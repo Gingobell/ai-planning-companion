@@ -23,6 +23,7 @@ function languageModel(): LanguageModel | undefined {
 }
 
 type Choice = NonNullable<CaptureMessageInput["choice"]>;
+type BlockChoice = NonNullable<CaptureMessageInput["blockChoice"]>;
 
 function checkText(raw: string): { text: string } | { error: string } {
   const text = raw.trim();
@@ -32,7 +33,11 @@ function checkText(raw: string): { text: string } | { error: string } {
 }
 
 // The client sends the same messageId when it retries, so a retry never creates duplicates (PRD Section 7).
-async function capture(text: string, messageId: string, choice?: Choice): Promise<SendMessageResult> {
+async function capture(
+  text: string,
+  messageId: string,
+  buttons: { choice?: Choice; blockChoice?: BlockChoice } = {},
+): Promise<SendMessageResult> {
   if (!UUID.test(messageId)) return { status: "error", error: "Something went wrong. Please send it again." };
   const current = await getCurrentUser();
   if (current === undefined) return { status: "error", error: "Please sign in again." };
@@ -48,7 +53,7 @@ async function capture(text: string, messageId: string, choice?: Choice): Promis
     text,
     now: Temporal.Now.instant().toString(),
     timeZone: settings?.timeZone ?? "UTC",
-    ...(choice === undefined ? {} : { choice }),
+    ...buttons,
   });
   refresh();
   switch (result.kind) {
@@ -88,5 +93,24 @@ export async function answerQuestion(input: {
   if (input.reply !== "agrees" && input.reply !== "declines") {
     return { status: "error", error: "Something went wrong. Please try again." };
   }
-  return capture(checked.text, input.messageId, { questionId: input.questionId, reply: input.reply });
+  return capture(checked.text, input.messageId, { choice: { questionId: input.questionId, reply: input.reply } });
+}
+
+// Accept or Another time on a proposed time block (DESIGN.md "Cards for decisions"). `start` is the slot the
+// user saw, so a resend of the same press acts only once.
+export async function answerBlock(input: {
+  label: string;
+  messageId: string;
+  blockId: string;
+  start: string;
+  reply: BlockChoice["reply"];
+}): Promise<SendMessageResult> {
+  const checked = checkText(input.label);
+  if ("error" in checked) return { status: "error", error: checked.error };
+  if (input.reply !== "accept" && input.reply !== "another-time") {
+    return { status: "error", error: "Something went wrong. Please try again." };
+  }
+  return capture(checked.text, input.messageId, {
+    blockChoice: { blockId: input.blockId, start: input.start, reply: input.reply },
+  });
 }
