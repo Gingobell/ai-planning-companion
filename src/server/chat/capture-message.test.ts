@@ -478,6 +478,17 @@ describe("captureMessage: from a deadline to a time block (#13)", () => {
     expect(outcome.kind === "captured" && outcome.reply).toContain("about 1 hour 30 minutes");
   });
 
+  it("T3: keeps the model's reply when it adds a question to a reply that asks none", async () => {
+    await setAvailability(WEEKDAYS_9_TO_5);
+    const { run } = capture(
+      "Lab 5 is due Thursday at 11:59 pm and takes 2 hours.",
+      extracted(labWithEstimate),
+      phrased("Saved lab 5. How about Tuesday 10 to 12?", "Does Tuesday 10 to 12 work for you?"),
+    );
+    const result = await run();
+    expect(result.kind === "captured" && result.reply).toBe("Saved lab 5. How about Tuesday 10 to 12?");
+  });
+
   it("T2: asks once when the user usually works, with the likely answers the model offers", async () => {
     await setAvailability({});
     const { run } = capture("Lab 5 is due Thursday at 11:59 pm and takes 2 hours.", extracted(labWithEstimate), {
