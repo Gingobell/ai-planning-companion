@@ -25,7 +25,9 @@ export const replySchema = z.object({
   reply: z.string().min(1).max(1200).describe("The whole reply shown to the user"),
   questions: z
     .array(z.string().min(1).max(300))
-    .describe("Each entry of questions, in order, worded exactly as it appears in the reply"),
+    .describe(
+      "Exactly one entry per entry of the questions field, in order, worded as in the reply; empty when it is empty",
+    ),
   answerOptions: z
     .array(z.string().min(1).max(60))
     .max(3)
@@ -44,7 +46,8 @@ export function replySystemPrompt(): string {
     "without suggestedEstimate, ask how long the task will take and offer to estimate it; with suggestedEstimate,",
     "give it as your estimate and ask the user to agree. availability: ask when the user usually works, so blocks",
     "can be planned, and return up to 3 likely answers in answerOptions, such as 'Weekdays 9:00 to 17:00'.",
-    "Return each question's wording in questions. No markdown.",
+    "Return each question's wording in questions, one entry per entry of the questions field and nothing else:",
+    "a proposed block, a booked block or a conflict is said in reply only, never added to questions. No markdown.",
   ].join(" ");
 }
 
