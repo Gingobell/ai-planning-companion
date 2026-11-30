@@ -60,9 +60,9 @@ export const captureExtractionSchema = z.object({
           .describe("gave-date only: external when the work is due then; target when the user picked the date"),
         statedByUser: z
           .boolean()
-          .optional()
           .describe(
-            "gave-date, gave-duration and gave-hours: true only if the user said it; false for vague answers or guesses",
+            "Always set. true when the user gave the date, duration or working hours in this message, including by " +
+              "picking one of the offered answers; false for vague answers, guesses and agrees, declines or not-sure",
           ),
         suggestedTarget: localDateTime
           .optional()
@@ -89,7 +89,7 @@ export const captureExtractionSchema = z.object({
             }),
           )
           .optional()
-          .describe("gave-hours only: the hours the user said they usually work"),
+          .describe("Required for gave-hours: every window of hours the user said they usually work"),
       }),
     )
     .optional()

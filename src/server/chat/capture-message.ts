@@ -244,7 +244,7 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
     input.blockChoice !== undefined
       ? exact([])
       : input.choice !== undefined && choiceIndex !== undefined
-        ? exact([{ questionIndex: choiceIndex, reply: input.choice.reply }])
+        ? exact([{ questionIndex: choiceIndex, reply: input.choice.reply, statedByUser: false }])
         : await generateValidated(
             model,
             {

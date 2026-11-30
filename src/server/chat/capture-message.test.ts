@@ -337,14 +337,19 @@ describe("captureMessage", () => {
     it("suggests a target date when there is no deadline, and saves it as agreed once the user says yes", async () => {
       await send("msg-1", "Finish the blog post", [extracted(blog), NO_PHRASING]).result;
       const noDeadline = send("msg-2", "There is no fixed date", [
-        withAnswers([{ questionIndex: 0, reply: "no-deadline", suggestedTarget: { localDate: "2026-12-04" } }]),
+        withAnswers([
+          { questionIndex: 0, reply: "no-deadline", suggestedTarget: { localDate: "2026-12-04" }, statedByUser: false },
+        ]),
         phrased("How about Friday, Dec 4?", "How about Friday, Dec 4?"),
       ]);
       await noDeadline.result;
       expect(noDeadline.requests[1].prompt).toContain("Dec 4");
       expect((await repos.tasks.get(BLOG_ID))?.deadline).toBeUndefined();
 
-      await send("msg-3", "Yes", [withAnswers([{ questionIndex: 0, reply: "agrees" }]), NO_PHRASING]).result;
+      await send("msg-3", "Yes", [
+        withAnswers([{ questionIndex: 0, reply: "agrees", statedByUser: false }]),
+        NO_PHRASING,
+      ]).result;
       expect((await repos.tasks.get(BLOG_ID))?.deadline).toEqual({ at: "2026-12-05T07:59:00Z", source: "agreed" });
       expect((await repos.openQuestions.get(`${BLOG_ID}:deadline`))?.status).toBe("answered");
     });
@@ -354,7 +359,9 @@ describe("captureMessage", () => {
     async function withSuggestedTarget() {
       await send("msg-1", "Finish the blog post", [extracted(blog), NO_PHRASING]).result;
       await send("msg-2", "There is no fixed date", [
-        withAnswers([{ questionIndex: 0, reply: "no-deadline", suggestedTarget: { localDate: "2026-12-04" } }]),
+        withAnswers([
+          { questionIndex: 0, reply: "no-deadline", suggestedTarget: { localDate: "2026-12-04" }, statedByUser: false },
+        ]),
         NO_PHRASING,
       ]).result;
     }
@@ -433,7 +440,13 @@ describe("captureMessage: from a deadline to a time block (#13)", () => {
   it("T1: saves a stated duration, and the assistant's estimate only after the user agrees", async () => {
     await send("msg-1", "Lab 5 for CS6983 is due Thursday at 11:59 pm.", [extracted(lab), NO_PHRASING]).result;
     await send("msg-2", "No idea how long", [
-      { kind: "ok", value: { items: [], answers: [{ questionIndex: 0, reply: "not-sure", suggestedMinutes: 90 }] } },
+      {
+        kind: "ok",
+        value: {
+          items: [],
+          answers: [{ questionIndex: 0, reply: "not-sure", suggestedMinutes: 90, statedByUser: false }],
+        },
+      },
       NO_PHRASING,
     ]).result;
     expect((await repos.tasks.get(LAB_ID))?.estimatedMinutes).toBeUndefined();
@@ -451,7 +464,13 @@ describe("captureMessage: from a deadline to a time block (#13)", () => {
   it("T1: a reply that only answers or asks again does not say it found nothing", async () => {
     await send("msg-1", "Lab 5 for CS6983 is due Thursday at 11:59 pm.", [extracted(lab), NO_PHRASING]).result;
     const { result } = send("msg-2", "No idea how long", [
-      { kind: "ok", value: { items: [], answers: [{ questionIndex: 0, reply: "not-sure", suggestedMinutes: 90 }] } },
+      {
+        kind: "ok",
+        value: {
+          items: [],
+          answers: [{ questionIndex: 0, reply: "not-sure", suggestedMinutes: 90, statedByUser: false }],
+        },
+      },
       NO_PHRASING,
     ]);
     const outcome = await result;

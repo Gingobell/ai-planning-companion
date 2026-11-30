@@ -225,3 +225,36 @@ $ npx vitest run
       Tests  264 passed (264)
 exit code: 0
 
+=== Cycle 6 template reply for a follow-up only (red) ===
+Time: 2026-11-30 15:29 PST
+Base commit: 66ab18d
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ ❯ src/server/chat/capture-message.test.ts (31 tests | 1 failed) 1914ms
+     × T1: a reply that only answers or asks again does not say it found nothing 15ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  src/server/chat/capture-message.test.ts > captureMessage: from a deadline to a time block (#13) > T1: a reply that only answers or asks again does not say it found nothing
+AssertionError: expected 'I did not find a goal or task in that…' not to contain 'I did not find a goal or task'
+Expected: "I did not find a goal or task"
+Received: "I did not find a goal or task in that message. I estimate "Lab 5 for CS6983" takes about 1 hour 30 minutes. Does that work for you?"
+ ❯ src/server/chat/capture-message.test.ts:458:62
+    456|     ]);
+    457|     const outcome = await result;
+    458|     expect(outcome.kind === "captured" && outcome.reply).not.toContain…
+       |                                                              ^
+    459|     expect(outcome.kind === "captured" && outcome.reply).toContain("ab…
+    460|   });
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+ Test Files  1 failed | 22 passed (23)
+      Tests  1 failed | 264 passed (265)
+exit code: 1
+
+=== Cycle 6 template reply for a follow-up only (green) ===
+Time: 2026-11-30 15:29 PST
+Base commit: 5c63460
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  23 passed (23)
+      Tests  265 passed (265)
+exit code: 0
+
