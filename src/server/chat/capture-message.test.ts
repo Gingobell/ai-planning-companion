@@ -448,6 +448,17 @@ describe("captureMessage: from a deadline to a time block (#13)", () => {
     expect(requests.every(isReplyCall)).toBe(true);
   });
 
+  it("T1: a reply that only answers or asks again does not say it found nothing", async () => {
+    await send("msg-1", "Lab 5 for CS6983 is due Thursday at 11:59 pm.", [extracted(lab), NO_PHRASING]).result;
+    const { result } = send("msg-2", "No idea how long", [
+      { kind: "ok", value: { items: [], answers: [{ questionIndex: 0, reply: "not-sure", suggestedMinutes: 90 }] } },
+      NO_PHRASING,
+    ]);
+    const outcome = await result;
+    expect(outcome.kind === "captured" && outcome.reply).not.toContain("I did not find a goal or task");
+    expect(outcome.kind === "captured" && outcome.reply).toContain("about 1 hour 30 minutes");
+  });
+
   it("T2: asks once when the user usually works, with the likely answers the model offers", async () => {
     await setAvailability({});
     const { run } = capture("Lab 5 is due Thursday at 11:59 pm and takes 2 hours.", extracted(labWithEstimate), {
