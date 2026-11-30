@@ -143,6 +143,8 @@ export const openQuestionMapper = {
     ...question,
     taskId: question.taskId ?? null,
     proposedDeadline: question.proposedDeadline ?? null,
+    proposedMinutes: question.proposedMinutes ?? null,
+    answerOptions: question.answerOptions ?? null,
     askedIn: question.askedIn ?? null,
   }),
   fromRow: (row: Row<typeof schema.openQuestions>): OpenQuestion =>
@@ -150,6 +152,8 @@ export const openQuestionMapper = {
       ...row,
       taskId: optional(row.taskId),
       proposedDeadline: optionalInstant(row.proposedDeadline),
+      proposedMinutes: optional(row.proposedMinutes),
+      answerOptions: optional(row.answerOptions),
       askedIn: optional(row.askedIn),
     }),
 };

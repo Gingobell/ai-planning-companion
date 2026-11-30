@@ -124,8 +124,8 @@ export interface Message extends OwnedRecord {
   createdAt: string;
 }
 
-// What an open question asks about. Later stories add topics, such as effort (#18).
-export type OpenQuestionTopic = "deadline";
+// What an open question asks about: a task's deadline, how long it takes, or when the user usually works.
+export type OpenQuestionTopic = "deadline" | "effort" | "availability";
 
 export interface OpenQuestion extends OwnedRecord {
   taskId?: Id;
@@ -134,6 +134,10 @@ export interface OpenQuestion extends OwnedRecord {
   status: "open" | "answered";
   // A target date the assistant suggested and the user has not agreed to yet; never a deadline by itself.
   proposedDeadline?: string;
+  // An effort estimate the assistant suggested, in minutes; saved on the task only after the user agrees.
+  proposedMinutes?: number;
+  // Likely answers the assistant offered, shown as a numbered list under the question.
+  answerOptions?: string[];
   // The assistant reply that last asked this question, so its answers show under that reply.
   askedIn?: Id;
 }
