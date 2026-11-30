@@ -21,6 +21,8 @@ export interface ExtractedItem {
   // A task may point at a goal from the same message by its position in `items`.
   goalIndex?: number;
   deadline?: ExtractedDeadline;
+  // How long the task takes, in minutes; saved only when the user said it.
+  estimate?: { minutes: number; statedByUser: boolean };
 }
 
 export interface CaptureExtraction {
