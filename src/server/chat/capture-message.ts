@@ -163,12 +163,14 @@ async function phraseReply(model: LanguageModel, facts: ReplyFacts) {
     { system: replySystemPrompt(), prompt: replyPrompt(facts) },
     replySchema,
   );
-  const fits = phrased.kind === "ok" && phrased.value.questions.length === facts.questions.length;
-  if (phrased.kind === "ok" && !fits) {
-    // Counts only, never the wording, so a fallback to the template can be traced.
-    console.warn(`[reply] phrased ${phrased.value.questions.length} questions, expected ${facts.questions.length}`);
-  }
-  return fits ? phrased.value : templateReply(facts);
+  if (phrased.kind !== "ok") return templateReply(facts);
+  // With no question to ask, extra questions the model adds (often "does that time work?" after a proposal)
+  // are only wording; the reply is kept. Otherwise each question's wording is saved, so the counts must match.
+  if (facts.questions.length === 0) return { ...phrased.value, questions: [] };
+  if (phrased.value.questions.length === facts.questions.length) return phrased.value;
+  // Counts only, never the wording, so a fallback to the template can be traced.
+  console.warn(`[reply] phrased ${phrased.value.questions.length} questions, expected ${facts.questions.length}`);
+  return templateReply(facts);
 }
 
 const OPEN_TOPICS = new Set<OpenQuestion["topic"]>(["deadline", "effort", "availability"]);
