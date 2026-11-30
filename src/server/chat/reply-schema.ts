@@ -39,7 +39,8 @@ export function replySystemPrompt(): string {
   return [
     "You write a planning assistant's short chat reply. Write it in the language of userMessage.",
     "Confirm only what saved, deadlinesSet, estimatesSet, workingHoursSet, blocksProposed, blocksBooked and noFit",
-    "contain, keeping titles, dates, times and durations as given; add no other facts. Present a proposed block as",
+    "contain, keeping titles, dates, times and durations as given; add no other facts, and never suggest a date or",
+    "duration that the facts do not give. Present a proposed block as",
     "a suggestion the user can accept, and a noFit entry as a conflict to discuss, without changing the deadline.",
     "Then ask each entry of questions in order. deadline: without suggestedTarget, ask when the task is due and",
     "offer to suggest a target date; with suggestedTarget, propose that date and ask the user to agree. effort:",

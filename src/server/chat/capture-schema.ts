@@ -111,7 +111,9 @@ export function captureSystemPrompt(): string {
     "it names a date, a duration or working hours for that question, says there is no fixed date or the user",
     "is unsure, or accepts or rejects the suggested target or estimate. A message that only mentions new goals",
     "or tasks answers no question, even while questions are open; never treat silence about a question as an",
-    "answer. An answer is not a new task. When the user has no fixed date, suggest a realistic target date;",
+    "answer. A date, duration or working hours the message gives for a goal or task in items belong to that item",
+    "only, never also to an open question about another task, even when the titles are similar. An answer is",
+    "not a new task. When the user has no fixed date, suggest a realistic target date;",
     "when the user does not know how long a task takes, suggest a realistic estimate in minutes.",
   ].join(" ");
 }
