@@ -133,7 +133,10 @@ function templateReply(facts: ReplyFacts): { reply: string; questions: string[];
   ];
   const nothingElse =
     facts.deadlinesSet.length + facts.estimatesSet.length + facts.blocksBooked.length + facts.blocksProposed.length ===
-      0 && facts.workingHoursSet === undefined;
+      0 &&
+    facts.workingHoursSet === undefined &&
+    facts.noFit.length === 0 &&
+    facts.questions.length === 0;
   const confirmations = [
     ...(items.length === 0 && nothingElse ? ["I did not find a goal or task in that message."] : []),
     ...(items.length === 0 ? [] : [`Saved ${items.join("; ")}.`]),
