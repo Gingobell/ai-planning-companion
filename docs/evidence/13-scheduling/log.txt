@@ -1,0 +1,227 @@
+=== Cycle 1 T1 effort answers (red) ===
+Time: 2026-11-30 11:57 PST
+Base commit: a68eed7
+$ npx vitest run
+     31|   throw new Error("not implemented");
+       |         ^
+     32| }
+     33|
+ ❯ src/domain/clarification/effort-questions.test.ts:80:12
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/7]⎯
+ FAIL  src/domain/clarification/effort-questions.test.ts > applyEffortAnswers: an estimate is saved only when the user states it or agrees (T1) > clears the proposal when the user declines, and keeps the question open
+Error: not implemented
+ ❯ applyEffortAnswers src/domain/clarification/effort-questions.ts:31:9
+     29|   void answers;
+     30|   void context;
+     31|   throw new Error("not implemented");
+       |         ^
+     32| }
+     33|
+ ❯ src/domain/clarification/effort-questions.test.ts:84:21
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/7]⎯
+ FAIL  src/domain/clarification/effort-questions.test.ts > applyEffortAnswers: an estimate is saved only when the user states it or agrees (T1) > ignores answers to unknown, answered or non-effort questions
+Error: not implemented
+ ❯ applyEffortAnswers src/domain/clarification/effort-questions.ts:31:9
+     29|   void answers;
+     30|   void context;
+     31|   throw new Error("not implemented");
+       |         ^
+     32| }
+     33|
+ ❯ src/domain/clarification/effort-questions.test.ts:93:21
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/7]⎯
+ Test Files  1 failed | 19 passed (20)
+      Tests  7 failed | 236 passed (243)
+exit code: 1
+
+=== Cycle 1 T1 effort answers (green) ===
+Time: 2026-11-30 11:58 PST
+Base commit: aab9859
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  20 passed (20)
+      Tests  243 passed (243)
+exit code: 0
+
+=== Cycle 2 T2 availability answers (red) ===
+Time: 2026-11-30 12:00 PST
+Base commit: d7ee32f
+$ npx vitest run
+     32|   throw new Error("not implemented");
+       |         ^
+     33| }
+     34|
+ ❯ src/domain/clarification/availability-question.test.ts:58:23
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+ FAIL  src/domain/clarification/availability-question.test.ts > applyAvailabilityAnswers: only hours the user states become availability (T2) > asks again when the user is not sure
+Error: not implemented
+ ❯ applyAvailabilityAnswers src/domain/clarification/availability-question.ts:32:9
+     30|   void answers;
+     31|   void context;
+     32|   throw new Error("not implemented");
+       |         ^
+     33| }
+     34|
+ ❯ src/domain/clarification/availability-question.test.ts:68:21
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+ FAIL  src/domain/clarification/availability-question.test.ts > applyAvailabilityAnswers: only hours the user states become availability (T2) > ignores answers to unknown, answered or other-topic questions
+Error: not implemented
+ ❯ applyAvailabilityAnswers src/domain/clarification/availability-question.ts:32:9
+     30|   void answers;
+     31|   void context;
+     32|   throw new Error("not implemented");
+       |         ^
+     33| }
+     34|
+ ❯ src/domain/clarification/availability-question.test.ts:81:21
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+ Test Files  1 failed | 20 passed (21)
+      Tests  4 failed | 243 passed (247)
+exit code: 1
+
+=== Cycle 2 T2 availability answers (green) ===
+Time: 2026-11-30 12:00 PST
+Base commit: 5fb0bb3
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  21 passed (21)
+      Tests  247 passed (247)
+exit code: 0
+
+=== Cycle 3 T3-T5 next scheduling steps (red) ===
+Time: 2026-11-30 12:03 PST
+Base commit: 1bb3509
+$ npx vitest run
+     29|   throw new Error("not implemented");
+       |         ^
+     30| }
+     31|
+ ❯ src/domain/scheduling/next-steps.test.ts:114:19
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/8]⎯
+ FAIL  src/domain/scheduling/next-steps.test.ts > nextSchedulingSteps: what to ask or propose once a task has a deadline (T3 to T5) > says when nothing fits before the deadline, and proposes nothing
+Error: not implemented
+ ❯ nextSchedulingSteps src/domain/scheduling/next-steps.ts:29:9
+     27| export function nextSchedulingSteps(input: NextSchedulingStepsInput): …
+     28|   void input;
+     29|   throw new Error("not implemented");
+       |         ^
+     30| }
+     31|
+ ❯ src/domain/scheduling/next-steps.test.ts:124:12
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/8]⎯
+ FAIL  src/domain/scheduling/next-steps.test.ts > nextSchedulingSteps: what to ask or propose once a task has a deadline (T3 to T5) > adds at most the questions and proposals the reply still has room for
+Error: not implemented
+ ❯ nextSchedulingSteps src/domain/scheduling/next-steps.ts:29:9
+     27| export function nextSchedulingSteps(input: NextSchedulingStepsInput): …
+     28|   void input;
+     29|   throw new Error("not implemented");
+       |         ^
+     30| }
+     31|
+ ❯ src/domain/scheduling/next-steps.test.ts:131:12
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/8]⎯
+ Test Files  1 failed | 21 passed (22)
+      Tests  8 failed | 247 passed (255)
+exit code: 1
+
+=== Cycle 3 T3-T5 next scheduling steps (green) ===
+Time: 2026-11-30 12:03 PST
+Base commit: 7912792
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  22 passed (22)
+      Tests  255 passed (255)
+exit code: 0
+
+=== Cycle 4 T1 stated duration in capture (red) ===
+Time: 2026-11-30 12:05 PST
+Base commit: b14e1ae
+$ npx vitest run
+     × saves a stated duration as the task's estimate from the user 5ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  src/domain/capture/plan-capture.test.ts > planCapture: a duration the user states is saved as the user's estimate (T1) > saves a stated duration as the task's estimate from the user
+AssertionError: expected { id: 'm1:task:0', …(8) } to match object { estimatedMinutes: 120, …(1) }
+(9 matching properties omitted from actual)
+- Expected
++ Received
+  {
+-   "estimateSource": "user",
+-   "estimatedMinutes": 120,
++   "acceptance": "accepted",
++   "category": "School",
++   "id": "m1:task:0",
++   "priority": "medium",
++   "remindersEnabled": false,
++   "status": "not-started",
++   "title": "Write the lab report",
++   "userId": "alice",
++   "version": 0,
+  }
+ ❯ src/domain/capture/plan-capture.test.ts:15:18
+     13|   it("saves a stated duration as the task's estimate from the user", (…
+     14|     const [task] = planCapture({ items: [item({ minutes: 120, statedBy…
+     15|     expect(task).toMatchObject({ estimatedMinutes: 120, estimateSource…
+       |                  ^
+     16|   });
+     17|
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+ Test Files  1 failed | 22 passed (23)
+      Tests  1 failed | 256 passed (257)
+exit code: 1
+
+Note: the negative case (no estimate saved for a guess or an invalid duration) passes during red, as tdd-workflow.md allows; the positive case fails on the missing behavior.
+
+=== Cycle 4 T1 stated duration in capture (green) ===
+Time: 2026-11-30 12:05 PST
+Base commit: 76cd3c4
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  23 passed (23)
+      Tests  257 passed (257)
+exit code: 0
+
+=== Cycle 5 T1-T5 chat flow from deadline to block (red) ===
+Time: 2026-11-30 12:09 PST
+Base commit: 3a03044
+$ npx vitest run
+-     "id": "msg-1:task:0:block",
+-     "start": "2026-11-24T20:00:00Z",
+-     "status": "proposed",
+-   },
+- ]
++ []
+ ❯ src/server/chat/capture-message.test.ts:530:43
+    528|
+    529|     // Tuesday 12:00 to 14:00 in Los Angeles.
+    530|     expect(await repos.timeBlocks.list()).toEqual([
+       |                                           ^
+    531|       expect.objectContaining({
+    532|         id: `${LAB_ID}:block`,
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/7]⎯
+ FAIL  src/server/chat/capture-message.test.ts > captureMessage: from a deadline to a time block (#13) > T5: a retry of the same message saves no second block or question
+AssertionError: expected [] to have a length of 1 but got +0
+- Expected
++ Received
+- 1
++ 0
+ ❯ src/server/chat/capture-message.test.ts:551:43
+    549|     await first.run();
+    550|     await first.run();
+    551|     expect(await repos.timeBlocks.list()).toHaveLength(1);
+       |                                           ^
+    552|   });
+    553| });
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/7]⎯
+ Test Files  1 failed | 22 passed (23)
+      Tests  7 failed | 257 passed (264)
+exit code: 1
+
+=== Cycle 5 T1-T5 chat flow from deadline to block (green) ===
+Time: 2026-11-30 12:13 PST
+Base commit: a346543
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  23 passed (23)
+      Tests  264 passed (264)
+exit code: 0
+
