@@ -164,6 +164,10 @@ async function phraseReply(model: LanguageModel, facts: ReplyFacts) {
     replySchema,
   );
   const fits = phrased.kind === "ok" && phrased.value.questions.length === facts.questions.length;
+  if (phrased.kind === "ok" && !fits) {
+    // Counts only, never the wording, so a fallback to the template can be traced.
+    console.warn(`[reply] phrased ${phrased.value.questions.length} questions, expected ${facts.questions.length}`);
+  }
   return fits ? phrased.value : templateReply(facts);
 }
 
