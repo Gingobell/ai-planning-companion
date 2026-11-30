@@ -12,6 +12,7 @@ import { captureMessage, type CaptureMessageInput } from "@/server/chat/capture-
 import { replySystemPrompt } from "@/server/chat/reply-schema";
 
 type CaptureChoice = NonNullable<CaptureMessageInput["choice"]>;
+type BlockChoice = NonNullable<CaptureMessageInput["blockChoice"]>;
 
 const NOW = "2026-11-24T18:00:00Z"; // Tuesday 10:00 in Los Angeles
 const TZ = "America/Los_Angeles";
@@ -63,10 +64,20 @@ function phrased(reply: string, ...questions: string[]): GenerateJsonResult {
 }
 
 // `choice` is a button press under an open question; the text is then the button's label.
-function send(messageId: string, text: string, results: GenerateJsonResult[], choice?: CaptureChoice) {
+function send(
+  messageId: string,
+  text: string,
+  results: GenerateJsonResult[],
+  choice?: CaptureChoice,
+  blockChoice?: BlockChoice,
+) {
   const fake = createFakeLanguageModel(...results);
   const input = { repos, model: fake.model, userId: ALICE, messageId, text, now: NOW, timeZone: TZ };
-  const result = captureMessage(choice === undefined ? input : { ...input, choice });
+  const result = captureMessage({
+    ...input,
+    ...(choice === undefined ? {} : { choice }),
+    ...(blockChoice === undefined ? {} : { blockChoice }),
+  });
   return { result, requests: fake.requests };
 }
 
@@ -386,5 +397,157 @@ describe("captureMessage", () => {
       expect(late.requests).toHaveLength(0);
       expect((await repos.messages.listByChatDate("2026-11-24")).map((message) => message.id)).not.toContain("msg-4");
     });
+  });
+});
+
+describe("captureMessage: from a deadline to a time block (#13)", () => {
+  const LAB_ID = "msg-1:task:0";
+  const WEEKDAYS_9_TO_5 = {
+    1: [{ start: "09:00", end: "17:00" }],
+    2: [{ start: "09:00", end: "17:00" }],
+    3: [{ start: "09:00", end: "17:00" }],
+    4: [{ start: "09:00", end: "17:00" }],
+    5: [{ start: "09:00", end: "17:00" }],
+  };
+  const labWithEstimate: ExtractedItem = { ...lab, estimate: { minutes: 120, statedByUser: true } };
+
+  async function setAvailability(availability: Record<string, { start: string; end: string }[]>) {
+    const user = await repos.user.get();
+    if (user === undefined) throw new Error("test user missing");
+    await repos.user.save({ ...user, availability });
+  }
+
+  const isReplyCall = (request: { system: string }) => request.system === replySystemPrompt();
+
+  it("T1: asks how long a task with a deadline takes, and saves the question before the reply", async () => {
+    const { run } = capture("Lab 5 for CS6983 is due Thursday at 11:59 pm.", extracted(lab), NO_PHRASING);
+    const result = await run();
+
+    const questions = await repos.openQuestions.list();
+    expect(questions).toContainEqual(
+      expect.objectContaining({ id: `${LAB_ID}:effort`, topic: "effort", status: "open", askedIn: "msg-1:reply" }),
+    );
+    expect(result.kind === "captured" && result.reply).toContain('How long will "Lab 5 for CS6983" take?');
+  });
+
+  it("T1: saves a stated duration, and the assistant's estimate only after the user agrees", async () => {
+    await send("msg-1", "Lab 5 for CS6983 is due Thursday at 11:59 pm.", [extracted(lab), NO_PHRASING]).result;
+    await send("msg-2", "No idea how long", [
+      { kind: "ok", value: { items: [], answers: [{ questionIndex: 0, reply: "not-sure", suggestedMinutes: 90 }] } },
+      NO_PHRASING,
+    ]).result;
+    expect((await repos.tasks.get(LAB_ID))?.estimatedMinutes).toBeUndefined();
+    expect((await repos.openQuestions.get(`${LAB_ID}:effort`))?.proposedMinutes).toBe(90);
+
+    const { result, requests } = send("msg-3", "Accept", [NO_PHRASING], {
+      questionId: `${LAB_ID}:effort`,
+      reply: "agrees",
+    });
+    await result;
+    expect(await repos.tasks.get(LAB_ID)).toMatchObject({ estimatedMinutes: 90, estimateSource: "assistant" });
+    expect(requests.every(isReplyCall)).toBe(true);
+  });
+
+  it("T2: asks once when the user usually works, with the likely answers the model offers", async () => {
+    await setAvailability({});
+    const { run } = capture("Lab 5 is due Thursday at 11:59 pm and takes 2 hours.", extracted(labWithEstimate), {
+      kind: "ok",
+      value: {
+        reply: "Saved lab 5. When do you usually work?",
+        questions: ["When do you usually work?"],
+        answerOptions: ["Weekdays 9:00 to 17:00", "Evenings 19:00 to 22:00"],
+      },
+    });
+    await run();
+
+    expect(await repos.openQuestions.get(`${LAB_ID}:availability`)).toMatchObject({
+      topic: "availability",
+      status: "open",
+      answerOptions: ["Weekdays 9:00 to 17:00", "Evenings 19:00 to 22:00"],
+    });
+  });
+
+  it("T2, T3: saves the hours the user states and proposes a block that respects them", async () => {
+    await setAvailability({});
+    await send("msg-1", "Lab 5 is due Thursday at 11:59 pm and takes 2 hours.", [
+      extracted(labWithEstimate),
+      NO_PHRASING,
+    ]).result;
+    const windows = [{ days: [1, 2, 3, 4, 5], start: "09:00", end: "17:00" }];
+    const { result } = send("msg-2", "Weekdays 9 to 5", [
+      {
+        kind: "ok",
+        value: { items: [], answers: [{ questionIndex: 0, reply: "gave-hours", statedByUser: true, windows }] },
+      },
+      NO_PHRASING,
+    ]);
+    const outcome = await result;
+
+    expect((await repos.user.get())?.availability).toEqual(WEEKDAYS_9_TO_5);
+    // Tuesday 10:00 to 12:00 in Los Angeles.
+    expect(await repos.timeBlocks.list()).toEqual([
+      expect.objectContaining({
+        id: `${LAB_ID}:block`,
+        taskId: LAB_ID,
+        start: "2026-11-24T18:00:00Z",
+        end: "2026-11-24T20:00:00Z",
+        status: "proposed",
+      }),
+    ]);
+    expect(outcome.kind === "captured" && outcome.reply).toContain("Tue, Nov 24");
+  });
+
+  it("T4: accepts a proposed block in one step, without asking the model to read anything", async () => {
+    await setAvailability(WEEKDAYS_9_TO_5);
+    await send("msg-1", "Lab 5 is due Thursday at 11:59 pm and takes 2 hours.", [
+      extracted(labWithEstimate),
+      NO_PHRASING,
+    ]).result;
+    const block = await repos.timeBlocks.get(`${LAB_ID}:block`);
+    const { result, requests } = send("msg-2", "Accept", [NO_PHRASING], undefined, {
+      blockId: `${LAB_ID}:block`,
+      start: block?.start ?? "",
+      reply: "accept",
+    });
+    await result;
+
+    expect(await repos.timeBlocks.get(`${LAB_ID}:block`)).toMatchObject({ status: "accepted", start: block?.start });
+    expect(requests.every(isReplyCall)).toBe(true);
+  });
+
+  it("T4: Another time proposes the next free slot, and a retry of that press moves it only once", async () => {
+    await setAvailability(WEEKDAYS_9_TO_5);
+    await send("msg-1", "Lab 5 is due Thursday at 11:59 pm and takes 2 hours.", [
+      extracted(labWithEstimate),
+      NO_PHRASING,
+    ]).result;
+    const another = { blockId: `${LAB_ID}:block`, start: "2026-11-24T18:00:00Z", reply: "another-time" as const };
+    await send("msg-2", "Another time", [NO_PHRASING], undefined, another).result;
+    // The same press sent again, as a retry with a new message id.
+    await send("msg-3", "Another time", [NO_PHRASING], undefined, another).result;
+
+    // Tuesday 12:00 to 14:00 in Los Angeles.
+    expect(await repos.timeBlocks.list()).toEqual([
+      expect.objectContaining({
+        id: `${LAB_ID}:block`,
+        start: "2026-11-24T20:00:00Z",
+        end: "2026-11-24T22:00:00Z",
+        status: "proposed",
+      }),
+    ]);
+  });
+
+  it("T5: a retry of the same message saves no second block or question", async () => {
+    await setAvailability(WEEKDAYS_9_TO_5);
+    const first = capture(
+      "Lab 5 is due Thursday at 11:59 pm and takes 2 hours.",
+      extracted(labWithEstimate),
+      NO_PHRASING,
+      extracted(labWithEstimate),
+      NO_PHRASING,
+    );
+    await first.run();
+    await first.run();
+    expect(await repos.timeBlocks.list()).toHaveLength(1);
   });
 });
