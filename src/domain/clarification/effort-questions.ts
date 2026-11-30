@@ -25,7 +25,7 @@ export interface EffortAnswerChanges {
 // Longest estimate accepted for one task: a day of work. Longer work is broken into steps (#18).
 const MAX_MINUTES = 24 * 60;
 
-const isValidMinutes = (minutes: number | undefined): minutes is number =>
+export const isValidMinutes = (minutes: number | undefined): minutes is number =>
   minutes !== undefined && Number.isInteger(minutes) && minutes > 0 && minutes <= MAX_MINUTES;
 
 const withoutProposal = ({ proposedMinutes, ...question }: OpenQuestion): OpenQuestion => {
