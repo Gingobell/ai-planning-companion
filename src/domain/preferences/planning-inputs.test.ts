@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Preference, TemporaryContext } from "@/domain/records";
-import { activeContexts, preferencesForPlanning } from "@/domain/preferences/planning-inputs";
+import { activeContexts, preferencesForPlanning, preferredWindowFor } from "@/domain/preferences/planning-inputs";
+import { recommendTimeBlock } from "@/domain/scheduling/recommend-time-block";
 
 function preference(id: string, scope: string, status: Preference["status"]): Preference {
   return {
@@ -71,6 +72,58 @@ describe("activeContexts", () => {
 
     it("compares instants, however they are written", () => {
       expect(activeContexts([lowEnergy], "2026-12-02T08:00:00.000Z")).toEqual([]);
+    });
+  });
+});
+
+describe("preferredWindowFor with scheduling", () => {
+  describe("AC5: a preference never overrides fixed commitments or deadlines", () => {
+    const evening: Preference = {
+      ...preference("evening", "interview practice", "confirmed"),
+      preferredWindow: { start: "19:00", end: "21:00" },
+    };
+    // Tuesday, December 1, 2026 in Los Angeles (PST, UTC-8): free 09:00 to 22:00.
+    const plan = (deadline: string, fixedCommitments: { start: string; end: string }[]) =>
+      recommendTimeBlock({
+        now: "2026-12-01T16:00:00Z",
+        timeZone: "America/Los_Angeles",
+        task: { estimatedMinutes: 60, deadline },
+        availability: { 2: [{ start: "09:00", end: "22:00" }] },
+        fixedCommitments,
+        existingBlocks: [],
+        preferredWindow: preferredWindowFor([evening], "interview practice"),
+      });
+
+    it("takes the preferred window from a confirmed preference only", () => {
+      expect(preferredWindowFor([evening], "interview practice")).toEqual({ start: "19:00", end: "21:00" });
+      expect(preferredWindowFor([{ ...evening, status: "tentative" }], "interview practice")).toBeUndefined();
+    });
+
+    it("uses the preferred evening when it is free", () => {
+      expect(plan("2026-12-02T06:00:00Z", [])).toEqual({
+        kind: "scheduled",
+        block: { start: "2026-12-02T03:00:00Z", end: "2026-12-02T04:00:00Z" },
+        preference: "met",
+      });
+    });
+
+    it("schedules around a commitment that takes the preferred evening and says the preference was not met", () => {
+      // 19:00 to 21:00 local is taken.
+      const commitment = { start: "2026-12-02T03:00:00Z", end: "2026-12-02T05:00:00Z" };
+      expect(plan("2026-12-02T06:00:00Z", [commitment])).toEqual({
+        kind: "scheduled",
+        block: { start: "2026-12-01T17:00:00Z", end: "2026-12-01T18:00:00Z" },
+        preference: "unavailable",
+      });
+    });
+
+    it("keeps the deadline when the preferred evening only comes after it", () => {
+      // Due 18:00 local, before the evening window opens.
+      expect(plan("2026-12-02T02:00:00Z", [])).toEqual({
+        kind: "scheduled",
+        block: { start: "2026-12-01T17:00:00Z", end: "2026-12-01T18:00:00Z" },
+        preference: "unavailable",
+      });
     });
   });
 });
