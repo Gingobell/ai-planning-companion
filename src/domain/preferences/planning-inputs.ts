@@ -1,3 +1,4 @@
+import { Temporal } from "temporal-polyfill";
 import type { LocalWindow, Preference, TemporaryContext } from "@/domain/records";
 
 const normalized = (text: string) => text.trim().toLowerCase();
@@ -19,8 +20,13 @@ export function preferredWindowFor(preferences: Preference[], scope: string): Lo
   throw new Error("not implemented");
 }
 
+// A temporary condition applies from its start up to, not including, its end, then expires on its own
+// (PRD Section 6). Instants are compared with Temporal, so "...:00Z" and "...:00.000Z" are the same moment.
 export function activeContexts(contexts: TemporaryContext[], now: string): TemporaryContext[] {
-  void contexts;
-  void now;
-  throw new Error("not implemented");
+  const at = Temporal.Instant.from(now);
+  return contexts.filter(
+    (context) =>
+      Temporal.Instant.compare(Temporal.Instant.from(context.startsAt), at) <= 0 &&
+      Temporal.Instant.compare(at, Temporal.Instant.from(context.endsAt)) < 0,
+  );
 }
