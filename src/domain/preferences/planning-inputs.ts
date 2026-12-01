@@ -14,10 +14,13 @@ export function preferencesForPlanning(preferences: Preference[], scope: string)
   );
 }
 
+// The time of day to try first for this kind of work, from confirmed preferences only; one for this exact
+// scope wins over one for every scope. Scheduling treats it as a wish: fixed commitments and the deadline
+// still decide (recommendTimeBlock), so a preference never overrides them (PRD Section 6).
 export function preferredWindowFor(preferences: Preference[], scope: string): LocalWindow | undefined {
-  void preferences;
-  void scope;
-  throw new Error("not implemented");
+  const usable = preferencesForPlanning(preferences, scope).filter((p) => p.preferredWindow !== undefined);
+  const exact = usable.find((preference) => normalized(preference.scope) === normalized(scope));
+  return (exact ?? usable[0])?.preferredWindow;
 }
 
 // A temporary condition applies from its start up to, not including, its end, then expires on its own
