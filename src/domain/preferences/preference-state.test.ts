@@ -66,3 +66,37 @@ describe("preference state", () => {
     });
   });
 });
+
+describe("closed preferences", () => {
+  describe("AC3: a corrected or removed preference is never restored", () => {
+    it.each(["corrected", "removed"] as const)("rejects every change to a %s preference", (status) => {
+      const closed = saved(status);
+      expect(confirmPreference(closed)).toEqual({ kind: "rejected", reason: "closed" });
+      expect(declinePreference(closed)).toEqual({ kind: "rejected", reason: "closed" });
+      expect(removePreference(closed)).toEqual({ kind: "rejected", reason: "closed" });
+      expect(correctPreference(closed, { ...evening, id: "pref-2" })).toEqual({ kind: "rejected", reason: "closed" });
+    });
+
+    it.each(["corrected", "removed"] as const)(
+      "rejects a new suggestion that matches a %s preference, even written differently",
+      (status) => {
+        const again: NewPreference = {
+          ...evening,
+          id: "pref-3",
+          description: " interview PRACTICE in the evening ",
+          scope: "Interview Practice",
+        };
+        expect(suggestPreference(again, [saved(status)])).toEqual({ kind: "rejected", reason: "previously-removed" });
+      },
+    );
+
+    it("allows a suggestion that differs from a removed preference", () => {
+      const different: NewPreference = { ...evening, id: "pref-4", description: "Interview practice on weekends" };
+      expect(suggestPreference(different, [saved("removed")]).kind).toBe("updated");
+    });
+
+    it("lets the user state a removed preference again, since that is a new user fact", () => {
+      expect(statePreference({ ...evening, id: "pref-5" }).status).toBe("confirmed");
+    });
+  });
+});

@@ -91,3 +91,39 @@ $ npx vitest run
       Tests  246 passed (246)
 exit code: 0
 
+=== Cycle 3 AC3 red (the two 'allowed' cases pass already, since nothing is rejected yet; the four rejection cases fail on the missing behavior) ===
+Time: 2026-12-01 15:36 PST
+Base commit: b9a495f
+$ npx vitest run
+- Expected
++ Received
+  {
+-   "kind": "rejected",
+-   "reason": "previously-removed",
++   "kind": "updated",
++   "preference": {
++     "description": " interview PRACTICE in the evening ",
++     "id": "pref-3",
++     "preferredWindow": {
++       "end": "21:00",
++       "start": "19:00",
++     },
++     "scope": "Interview Practice",
++     "source": "confirmed-inference",
++     "status": "tentative",
++     "userId": "user-1",
++     "version": 0,
++   },
+  }
+ ❯ src/domain/preferences/preference-state.test.ts:89:59
+     87|           scope: "Interview Practice",
+     88|         };
+     89|         expect(suggestPreference(again, [saved(status)])).toEqual({ ki…
+       |                                                           ^
+     90|       },
+     91|     );
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+ Test Files  1 failed | 20 passed (21)
+      Tests  4 failed | 248 passed (252)
+exit code: 1
+
