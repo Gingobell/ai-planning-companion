@@ -136,3 +136,39 @@ $ npx vitest run
       Tests  252 passed (252)
 exit code: 0
 
+=== Cycle 4 AC4 red ===
+Time: 2026-12-01 15:37 PST
+Base commit: 6d95a8c
+$ npx vitest run
+     25|   throw new Error("not implemented");
+       |         ^
+     26| }
+     27|
+ ❯ src/domain/preferences/planning-inputs.test.ts:65:14
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+ FAIL  src/domain/preferences/planning-inputs.test.ts > activeContexts > AC4: a temporary condition stops applying at its end > does not apply before it starts
+Error: not implemented
+ ❯ activeContexts src/domain/preferences/planning-inputs.ts:25:9
+     23|   void contexts;
+     24|   void now;
+     25|   throw new Error("not implemented");
+       |         ^
+     26| }
+     27|
+ ❯ src/domain/preferences/planning-inputs.test.ts:69:14
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+ FAIL  src/domain/preferences/planning-inputs.test.ts > activeContexts > AC4: a temporary condition stops applying at its end > compares instants, however they are written
+Error: not implemented
+ ❯ activeContexts src/domain/preferences/planning-inputs.ts:25:9
+     23|   void contexts;
+     24|   void now;
+     25|   throw new Error("not implemented");
+       |         ^
+     26| }
+     27|
+ ❯ src/domain/preferences/planning-inputs.test.ts:73:14
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+ Test Files  1 failed | 20 passed (21)
+      Tests  5 failed | 252 passed (257)
+exit code: 1
+

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Preference } from "@/domain/records";
-import { preferencesForPlanning } from "@/domain/preferences/planning-inputs";
+import type { Preference, TemporaryContext } from "@/domain/records";
+import { activeContexts, preferencesForPlanning } from "@/domain/preferences/planning-inputs";
 
 function preference(id: string, scope: string, status: Preference["status"]): Preference {
   return {
@@ -38,6 +38,39 @@ describe("preferencesForPlanning", () => {
 
     it("never uses a tentative preference, even when it is the only one for the scope", () => {
       expect(preferencesForPlanning([preference("t", "reading", "tentative")], "reading")).toEqual([]);
+    });
+  });
+});
+
+describe("activeContexts", () => {
+  describe("AC4: a temporary condition stops applying at its end", () => {
+    const lowEnergy: TemporaryContext = {
+      id: "context-1",
+      userId: "user-1",
+      version: 1,
+      description: "Low energy today",
+      startsAt: "2026-12-01T08:00:00Z",
+      endsAt: "2026-12-02T08:00:00Z",
+    };
+
+    it("applies from its start", () => {
+      expect(activeContexts([lowEnergy], "2026-12-01T08:00:00Z")).toEqual([lowEnergy]);
+    });
+
+    it("applies during its period", () => {
+      expect(activeContexts([lowEnergy], "2026-12-01T20:00:00Z")).toEqual([lowEnergy]);
+    });
+
+    it("no longer applies at its end", () => {
+      expect(activeContexts([lowEnergy], "2026-12-02T08:00:00Z")).toEqual([]);
+    });
+
+    it("does not apply before it starts", () => {
+      expect(activeContexts([lowEnergy], "2026-12-01T07:59:00Z")).toEqual([]);
+    });
+
+    it("compares instants, however they are written", () => {
+      expect(activeContexts([lowEnergy], "2026-12-02T08:00:00.000Z")).toEqual([]);
     });
   });
 });
