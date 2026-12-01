@@ -1,0 +1,39 @@
+TDD evidence for preference and temporary context rules (#36). Plan: docs/plans/preference-rules.md. Built with the tdd-cycle skill v1.
+Local paths in the Vitest output are replaced with <repo>. Test results are unchanged.
+
+=== Cycle 1 AC1 red ===
+Time: 2026-12-01 15:35 PST
+Base commit: 2cce1c8
+$ npx vitest run
+     33|   throw new Error("not implemented");
+       |         ^
+     34| }
+     35|
+ ❯ src/domain/preferences/preference-state.test.ts:47:14
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/7]⎯
+ FAIL  src/domain/preferences/preference-state.test.ts > preference state > AC1: states change only through these functions > removes a confirmed preference
+Error: not implemented
+ ❯ removePreference src/domain/preferences/preference-state.ts:38:9
+     36| export function removePreference(preference: Preference): PreferenceRe…
+     37|   void preference;
+     38|   throw new Error("not implemented");
+       |         ^
+     39| }
+     40|
+ ❯ src/domain/preferences/preference-state.test.ts:51:14
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/7]⎯
+ FAIL  src/domain/preferences/preference-state.test.ts > preference state > AC1: states change only through these functions > marks a corrected preference and returns a confirmed replacement in the user's words
+Error: not implemented
+ ❯ correctPreference src/domain/preferences/preference-state.ts:44:9
+     42|   void preference;
+     43|   void replacement;
+     44|   throw new Error("not implemented");
+       |         ^
+     45| }
+     46|
+ ❯ src/domain/preferences/preference-state.test.ts:61:14
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/7]⎯
+ Test Files  1 failed | 19 passed (20)
+      Tests  7 failed | 236 passed (243)
+exit code: 1
+
