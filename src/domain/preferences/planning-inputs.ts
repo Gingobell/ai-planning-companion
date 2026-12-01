@@ -1,7 +1,8 @@
 import { Temporal } from "temporal-polyfill";
 import type { LocalWindow, Preference, TemporaryContext } from "@/domain/records";
+import { normalizedText } from "@/domain/preferences/normalized-text";
 
-const normalized = (text: string) => text.trim().toLowerCase();
+const normalized = normalizedText;
 
 // The scope that applies to every kind of work.
 const EVERY_SCOPE = "all";

@@ -1,4 +1,5 @@
 import type { Preference } from "@/domain/records";
+import { normalizedText } from "@/domain/preferences/normalized-text";
 
 // What a new preference says; its status and source come from how it arrived.
 export type NewPreference = Pick<Preference, "id" | "userId" | "description" | "scope" | "preferredWindow">;
@@ -16,7 +17,7 @@ export function statePreference(input: NewPreference): Preference {
   return { ...input, version: 0, status: "confirmed", source: "user-stated" };
 }
 
-const normalized = (text: string) => text.trim().toLowerCase();
+const normalized = normalizedText;
 
 // Corrected and removed preferences are closed for good (PRD Section 6: never restored).
 const isClosed = (preference: Preference) => preference.status === "corrected" || preference.status === "removed";

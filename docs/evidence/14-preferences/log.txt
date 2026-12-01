@@ -235,3 +235,11 @@ $ npx vitest run
       Tests  270 passed (270)
 exit code: 0
 
+=== Refactor ===
+Time: 2026-12-01 15:39 PST
+Shared normalizedText for scope and description comparisons, used by both rule files.
+$ npx vitest run
+ Test Files  22 passed (22)
+      Tests  270 passed (270)
+Cycles 1 to 5 had no separate refactor step; this one covers the duplication they left.
+
