@@ -226,3 +226,12 @@ $ npx vitest run
       Tests  261 passed (261)
 exit code: 0
 
+=== Cycle 6 AC6 (passed on its first run, not a red step: the rules already return new objects) ===
+Time: 2026-12-01 15:39 PST
+Base commit: 8401bcd
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  22 passed (22)
+      Tests  270 passed (270)
+exit code: 0
+
