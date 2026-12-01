@@ -16,13 +16,25 @@ export function statePreference(input: NewPreference): Preference {
   return { ...input, version: 0, status: "confirmed", source: "user-stated" };
 }
 
-// The assistant's own inference stays tentative until the user confirms it (PRD Section 6).
+const normalized = (text: string) => text.trim().toLowerCase();
+
+// Corrected and removed preferences are closed for good (PRD Section 6: never restored).
+const isClosed = (preference: Preference) => preference.status === "corrected" || preference.status === "removed";
+
+const sameAs = (a: Pick<Preference, "scope" | "description">, b: Pick<Preference, "scope" | "description">) =>
+  normalized(a.scope) === normalized(b.scope) && normalized(a.description) === normalized(b.description);
+
+// The assistant's own inference stays tentative until the user confirms it (PRD Section 6), and it may not
+// bring back something the user already corrected or removed, for example from an older conversation.
 export function suggestPreference(input: NewPreference, existing: Preference[]): PreferenceResult {
-  void existing;
+  if (existing.some((preference) => isClosed(preference) && sameAs(preference, input))) {
+    return { kind: "rejected", reason: "previously-removed" };
+  }
   return { kind: "updated", preference: { ...input, version: 0, status: "tentative", source: "confirmed-inference" } };
 }
 
 function withStatus(preference: Preference, status: Preference["status"]): PreferenceResult {
+  if (isClosed(preference)) return { kind: "rejected", reason: "closed" };
   return preference.status === status
     ? { kind: "unchanged", preference }
     : { kind: "updated", preference: { ...preference, status } };
@@ -42,6 +54,7 @@ export function removePreference(preference: Preference): PreferenceResult {
 
 // The old preference points at its replacement, which holds the user's corrected words.
 export function correctPreference(preference: Preference, replacement: NewPreference): CorrectionResult {
+  if (isClosed(preference)) return { kind: "rejected", reason: "closed" };
   return {
     kind: "corrected",
     old: { ...preference, status: "corrected", supersededBy: replacement.id },
