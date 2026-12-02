@@ -1,0 +1,30 @@
+Real use of the tdd-cycle skill (#44)
+
+== v1 use: preference and temporary context rules (#36, PR #73), 2026-12-01 ==
+
+Invoked as "Start #36 preference and temporary context rules". What the skill did, step by step:
+- Before the first cycle: confirmed #36 is Sihui's TDD feature in p3-work-split.md, found no plan, wrote
+  docs/plans/preference-rules.md and stopped for review. The human approved the plan and chose "commit when
+  results are as expected" (step 4).
+- Picked evidence folder 14-preferences, since 11 to 13 were taken by open PRs #71 and #72.
+- Ran 5 red/green cycles (AC1 to AC5), each with a stub, a passing type check, a red run on "not implemented"
+  or the missing behavior, a log entry through scripts/tdd-log.sh and a commit. AC6 (purity) passed on its
+  first run and was committed without "(red)", as tdd-workflow.md says.
+- One refactor commit at the end (shared text normalization); cycles 1 to 5 noted as skipped in the log.
+- Finish: showed the commits and PR text, pushed after the human agreed, opened #73.
+
+What went wrong or was missing, and what v2 changes because of it:
+1. Imports were added after the code that used them (sed and a separate Edit), so the editor reported
+   "Cannot find name 'Temporal'" and "Cannot find name 'normalizedText'" between the two edits (cycle 4
+   green and the refactor). Harmless, but noisy and easy to mistake for a real error.
+   v2: add the import in the same edit as the first use.
+2. AC3 red had two "is allowed" cases (a different suggestion is accepted; stating a removed preference again
+   is allowed) that passed during red, because nothing was rejected yet. tdd-workflow.md only covered cases
+   that "check that nothing happens". The log explained it, but the rule did not name this case.
+   v2: the workflow's Red step now covers guard cases that check something is still allowed.
+3. The pre-push hook (#67) blocks the whole Bash command. While opening #74 a "commit && push" command was
+   paused, so the commit did not happen either, and had to be rerun.
+   v2: commit and push in separate commands.
+4. The skill said nothing about CI failures that are not the branch's fault. #73's security job failed on a
+   new npm audit advisory published that day; the fix went into its own PR (#74) instead of the feature PR.
+   v2: a pitfall entry for this.

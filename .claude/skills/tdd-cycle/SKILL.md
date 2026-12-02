@@ -3,9 +3,9 @@ name: tdd-cycle
 description: Run one red-green-refactor cycle for an acceptance criterion of a TDD feature in this repo, with the evidence log and commits the course requires. Use when the user asks to start or continue TDD on a feature listed under Testing in docs/plans/p3-work-split.md, or says "next cycle", "red", "green" for such a feature.
 ---
 
-# TDD cycle (v1)
+# TDD cycle (v2)
 
-Follows [docs/engineering/tdd-workflow.md](../../../docs/engineering/tdd-workflow.md); this skill adds the steps and pitfalls learned while building the progress (#30) and reminder (#31) rules. If the two ever disagree, the workflow file wins.
+Follows [docs/engineering/tdd-workflow.md](../../../docs/engineering/tdd-workflow.md); this skill adds the steps and pitfalls learned while building the progress (#30), reminder (#31) and preference (#36) rules. If the two ever disagree, the workflow file wins. v2 changes come from the real use recorded in `docs/evidence/11-skills/tdd-cycle.txt`.
 
 ## Before the first cycle
 
@@ -26,7 +26,7 @@ Follows [docs/engineering/tdd-workflow.md](../../../docs/engineering/tdd-workflo
 
 ## Green
 
-1. Write the minimum implementation. Domain rules stay pure: time and time zone come in as arguments, all date math uses `Temporal` from `temporal-polyfill`, and expected outcomes are results, not exceptions.
+1. Write the minimum implementation, adding each import in the same edit as its first use (a separate import edit leaves the editor reporting "Cannot find name" in between). Domain rules stay pure: time and time zone come in as arguments, all date math uses `Temporal` from `temporal-polyfill`, and expected outcomes are results, not exceptions.
 2. Run `npm test`, `npm run typecheck`, `npm run lint` and `npm run format:check`; all must pass.
 3. Log `"Cycle N ACx green"` the same way, then commit `feat: <behavior> (green)`.
 
@@ -41,6 +41,8 @@ Improve names, structure or duplication only if something is worth it, run the f
 - **Stop hook during red:** since #59 a red step with a stub is not blocked as long as the type check passes. If it still blocks, the type check is failing.
 - **Prettier width is 120,** and Markdown is not formatted. A branch created before `.prettierrc.json` existed formats differently; merge `main` first.
 - **Normalize instants before building keys or comparing,** with `Temporal.Instant.from(x).toString()`. The database returns `...:00Z` where code may have written `...:00.000Z`.
+- **Commit and push in separate commands.** The pre-push hook pauses the whole Bash command, so in `git commit ... && git push` the commit does not happen either (#74).
+- **A red CI check may not be the branch's fault.** A new `npm audit` advisory failed the `security` job on #73 the day it was published. Fix it in its own small PR, then merge `main` into the feature branch; do not mix the fix into the feature PR.
 
 ## Finish
 
