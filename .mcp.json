@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "playwright": {
+      "command": "npx",
+      "args": [
+        "@playwright/mcp@0.0.86",
+        "--isolated",
+        "--allowed-origins",
+        "ai-planning-companion.vercel.app;ai-planning-companion-*.vercel.app",
+        "--output-dir",
+        ".playwright-mcp"
+      ]
+    }
+  }
+}

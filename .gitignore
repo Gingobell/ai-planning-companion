@@ -46,3 +46,6 @@ next-env.d.ts
 
 # Personal Claude Code memory (local only)
 CLAUDE.local.md
+
+# Playwright MCP screenshots and traces
+/.playwright-mcp
