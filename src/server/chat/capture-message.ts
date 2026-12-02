@@ -13,7 +13,7 @@ import {
 } from "@/domain/clarification/deadline-questions";
 import { applyEffortAnswers, effortQuestionId, type EffortAnswer } from "@/domain/clarification/effort-questions";
 import type { Goal, Id, IsoWeekday, OpenQuestion, Task, TimeBlock, WeeklyAvailability } from "@/domain/records";
-import { nextSchedulingSteps, type SchedulingStep } from "@/domain/scheduling/next-steps";
+import { checkProposedBlock, nextSchedulingSteps, type SchedulingStep } from "@/domain/scheduling/next-steps";
 import type { SaveResult } from "@/domain/repositories";
 import type { ScopedRepositories } from "@/data/scoped-repositories";
 import { generateValidated, type LanguageModel, type ValidatedResult } from "@/llm/language-model";
@@ -132,7 +132,11 @@ function templateReply(facts: ReplyFacts): { reply: string; questions: string[];
     ),
   ];
   const nothingElse =
-    facts.deadlinesSet.length + facts.estimatesSet.length + facts.blocksBooked.length + facts.blocksProposed.length ===
+    facts.deadlinesSet.length +
+      facts.estimatesSet.length +
+      facts.blocksBooked.length +
+      facts.blocksNotBooked.length +
+      facts.blocksProposed.length ===
       0 &&
     facts.workingHoursSet === undefined &&
     facts.noFit.length === 0 &&
@@ -144,6 +148,7 @@ function templateReply(facts: ReplyFacts): { reply: string; questions: string[];
     ...facts.estimatesSet.map(({ task, duration, kind }) => `Saved ${kind} for "${task}": ${duration}.`),
     ...(facts.workingHoursSet === undefined ? [] : [`Saved your working hours: ${facts.workingHoursSet}.`]),
     ...facts.blocksBooked.map(({ task, when }) => `Booked "${task}" for ${when}.`),
+    ...facts.blocksNotBooked.map(({ task, when, reason }) => `I could not book "${task}" for ${when}: ${reason}.`),
     ...facts.blocksProposed.map(({ task, when }) => `I suggest working on "${task}" ${when}.`),
     ...facts.noFit.map(({ task, reason }) =>
       reason === "deadline passed"
@@ -343,14 +348,28 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
     currentUser = savedUser.record;
   }
 
-  // A block button: Accept books the proposal; Another time drops it and looks again after it ends.
+  // A block button: Accept books the proposal if its time is still free, otherwise drops it so a new one is
+  // proposed; Another time drops it and looks again after it ends.
   const booked: TimeBlock[] = [];
+  let notBooked: { block: TimeBlock; reason: "started" | "overlaps" } | undefined;
   let rejected: TimeBlock | undefined;
   if (input.blockChoice !== undefined && chosenBlock !== undefined) {
-    if (input.blockChoice.reply === "accept") {
+    const check =
+      input.blockChoice.reply === "accept"
+        ? checkProposedBlock({
+            block: chosenBlock,
+            blocks: await repos.timeBlocks.list(),
+            commitments: await repos.fixedCommitments.list(),
+            now,
+          })
+        : undefined;
+    if (check?.kind === "free") {
       const accepted = await repos.timeBlocks.save({ ...chosenBlock, status: "accepted" });
       if (accepted.kind !== "saved") return { kind: "save-failed" };
       booked.push(accepted.record);
+    } else if (check?.kind === "taken") {
+      await repos.timeBlocks.remove(chosenBlock.id);
+      notBooked = { block: chosenBlock, reason: check.reason };
     } else {
       await repos.timeBlocks.remove(chosenBlock.id);
       rejected = chosenBlock;
@@ -366,6 +385,7 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
       ? []
       : availabilityChanges.questions.flatMap((question) => (question.taskId === undefined ? [] : [question.taskId]))),
     ...(rejected === undefined ? [] : [rejected.taskId]),
+    ...(notBooked === undefined ? [] : [notBooked.block.taskId]),
   ];
   const candidates = [...new Set(touchedIds)].flatMap((id) => latestTasks.filter((task) => task.id === id));
   const allQuestions = (await repos.openQuestions.list()).filter((question) => !fromThisMessage(question));
@@ -469,6 +489,16 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
       : { workingHoursSet: describeAvailability(availabilityChanges.user.availability) }),
     blocksProposed: proposals.map(({ task, block }) => ({ task: task.title, when: describeBlock(block, timeZone) })),
     blocksBooked: booked.map((block) => ({ task: title(block.taskId), when: describeBlock(block, timeZone) })),
+    blocksNotBooked:
+      notBooked === undefined
+        ? []
+        : [
+            {
+              task: title(notBooked.block.taskId),
+              when: describeBlock(notBooked.block, timeZone),
+              reason: notBooked.reason === "started" ? "it has already started" : "something else is now at that time",
+            },
+          ],
     noFit: steps.flatMap((step) =>
       step.kind === "no-fit"
         ? [

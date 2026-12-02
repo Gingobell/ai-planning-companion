@@ -1,3 +1,4 @@
+import { Temporal } from "temporal-polyfill";
 import { recommendTimeBlock } from "@/domain/scheduling/recommend-time-block";
 import type { FixedCommitment, OpenQuestion, Task, TimeBlock, TimeInterval, User } from "@/domain/records";
 
@@ -34,9 +35,17 @@ export interface ProposedBlockCheckInput {
 
 export type ProposedBlockCheck = { kind: "free" } | { kind: "taken"; reason: "started" | "overlaps" };
 
+const before = (a: string, b: string) => Temporal.Instant.compare(a, b) < 0;
+// Touching edges are not overlaps, as in recommendTimeBlock.
+const overlaps = (a: TimeInterval, b: TimeInterval) => before(a.start, b.end) && before(b.start, a.end);
+
+// A proposal waits for Accept while commitments and other blocks may be added, so Accept books it only if its
+// time is still free and has not started (PRD Section 6: never double-booked, changes build on the latest state).
 export function checkProposedBlock(input: ProposedBlockCheckInput): ProposedBlockCheck {
-  void input;
-  return { kind: "free" };
+  const { block, now } = input;
+  if (before(block.start, now)) return { kind: "taken", reason: "started" };
+  const others = [...input.commitments, ...input.blocks.filter((other) => other.id !== block.id)];
+  return others.some((other) => overlaps(other, block)) ? { kind: "taken", reason: "overlaps" } : { kind: "free" };
 }
 
 const isFinished = (task: Task) => task.status === "completed" || task.status === "canceled";

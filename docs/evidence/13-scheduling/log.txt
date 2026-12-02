@@ -333,3 +333,12 @@ exit code: 1
 
 Note: cycle 8 comes from Sihui's review of #72. "is free when ..." and "only touches its edges" are guard cases that pass during red; the five other cases fail on the missing check.
 
+=== Cycle 8 T4 Accept rechecks the slot (green) ===
+Time: 2026-12-01 23:46 PST
+Base commit: f858c21
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  23 passed (23)
+      Tests  273 passed (273)
+exit code: 0
+
