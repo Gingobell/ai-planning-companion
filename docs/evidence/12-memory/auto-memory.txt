@@ -1,0 +1,26 @@
+Auto-memory: real use during Sprint 1 (November 24 to 30, 2026)
+
+Claude Code keeps auto-memory files for this project on the developer's machine (outside the repository). Each
+memory holds one fact with the reason behind it. Two workflow memories saved during Sprint 1 changed how later
+sessions worked. Memory content about the person is not recorded here.
+
+=== Memory 1: standing approvals (saved 2026-11-24) ===
+Fact: after Jingyi approved it once, these happen without asking each time and are reported afterwards: merging
+a PR once Sihui has approved it, CI is green and it has no conflicts; deleting a merged PR's Neon preview branch;
+local commits while carrying out a plan Jingyi approved. Pushing and posting in Jingyi's name still need asking.
+Why it was saved: approving every routine step after a plan was agreed was tiring.
+Real use in later sessions:
+- 2026-11-25: merged #66 and #67 after Sihui approved, then #65 after the review fixes, each reported afterwards.
+- 2026-11-25: the red and green commits for the two #65 review points were made locally without asking; the
+  commit list was shown before the push, which still needed a yes.
+- 2026-11-27 to 29: merged #68, #69 and #70 the same way.
+- The memory also kept the limit: every push in these sessions waited for an explicit "可以推送" (go ahead).
+
+=== Memory 2: research before asking the human to act (saved 2026-11-23) ===
+Fact: before asking the human to sign up, configure or check something, verify the options and settle the plan
+first, so the human acts once.
+Real use in a later session:
+- 2026-11-25: Gemini stopped answering during preview testing. Instead of asking Jingyi to look into her Google
+  account, Claude read the rate limit documentation, checked the free-tier limits for the model in AI Studio
+  (15 requests per minute, 500 per day, reset at midnight Pacific) and the Vercel logs, then retried on
+  production. The conclusion (not the quota; a temporary model error) came with no action needed from Jingyi.
