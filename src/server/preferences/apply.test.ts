@@ -82,9 +82,42 @@ describe("preference actions", () => {
       scope: "interview practice",
       preferredWindow: { start: "08:00", end: "10:00" },
     };
-    expect(await correctStoredPreference(context, "p1", wording, "p2")).toEqual({ status: "saved" });
-    expect(await repos.preferences.get("p1")).toMatchObject({ status: "corrected", supersededBy: "p2" });
-    expect(await repos.preferences.get("p2")).toMatchObject({ ...wording, status: "confirmed", source: "user-stated" });
+    expect(await correctStoredPreference(context, "p1", wording)).toEqual({ status: "saved" });
+    const replacementId = "p1:correction:1";
+    expect(await repos.preferences.get("p1")).toMatchObject({ status: "corrected", supersededBy: replacementId });
+    expect(await repos.preferences.get(replacementId)).toMatchObject({
+      ...wording,
+      status: "confirmed",
+      source: "user-stated",
+    });
+  });
+
+  it("saves only one replacement when the same correction is sent twice at once", async () => {
+    await repos.preferences.save(preference("p1", "confirmed"));
+    const wording = { description: "Interview practice in the morning", scope: "interview practice" };
+    const results = await Promise.all([
+      correctStoredPreference(context, "p1", wording),
+      correctStoredPreference(context, "p1", wording),
+    ]);
+    expect(results.filter((result) => result.status === "saved")).toHaveLength(1);
+    const confirmed = (await repos.preferences.list()).filter((p) => p.status === "confirmed");
+    expect(confirmed.map((p) => p.id)).toEqual(["p1:correction:1"]);
+  });
+
+  it("removes the replacement again when marking the old preference fails, so nothing is half saved", async () => {
+    await repos.preferences.save(preference("p1", "confirmed"));
+    const failOld: ScopedRepositories = {
+      ...repos,
+      preferences: {
+        ...repos.preferences,
+        save: async (record) => (record.id === "p1" ? { kind: "not-found" } : repos.preferences.save(record)),
+      },
+    };
+    const wording = { description: "Interview practice in the morning", scope: "interview practice" };
+    expect(await correctStoredPreference({ ...context, repos: failOld }, "p1", wording)).toMatchObject({
+      status: "error",
+    });
+    expect((await repos.preferences.list()).map((p) => `${p.id}:${p.status}`)).toEqual(["p1:confirmed"]);
   });
 
   it("shows confirmed preferences and suggestions, never corrected or removed ones", () => {

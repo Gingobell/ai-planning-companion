@@ -88,21 +88,27 @@ export interface PreferenceWording {
   preferredWindow?: LocalWindow;
 }
 
+// One replacement id per version of the old preference, so two corrections sent at once cannot both save:
+// the second finds the id taken and stops (security review of #76).
+export const replacementIdFor = (preference: Preference): Id => `${preference.id}:correction:${preference.version}`;
+
 // Replaces a preference with the user's corrected wording. The old one keeps a link to its replacement,
-// so it is never restored (PRD Section 6). Both are saved, the replacement first.
+// so it is never restored (PRD Section 6). The repositories save one record at a time, so the change is
+// made all or nothing by hand: the replacement is saved first and removed again if marking the old one fails.
 export async function correctStoredPreference(
   context: ApplyContext,
   id: Id,
   wording: PreferenceWording,
-  replacementId: Id,
 ): Promise<ApplyResult> {
   const { repos, userId } = context;
   const preference = await repos.preferences.get(id);
   if (preference === undefined) return error(PREFERENCE_REJECTED);
-  const result = correctPreference(preference, { ...wording, id: replacementId, userId });
+  const result = correctPreference(preference, { ...wording, id: replacementIdFor(preference), userId });
   if (result.kind === "rejected") return error(PREFERENCE_REJECTED);
   if (!isSaved(await repos.preferences.save(result.replacement))) return error(NOT_SAVED);
-  return isSaved(await repos.preferences.save(result.old)) ? saved : error(NOT_SAVED);
+  if (isSaved(await repos.preferences.save(result.old))) return saved;
+  await repos.preferences.remove(result.replacement.id);
+  return error(NOT_SAVED);
 }
 
 const SETTINGS_ERRORS: Record<Extract<SettingsResult, { kind: "invalid" }>["reason"], string> = {
