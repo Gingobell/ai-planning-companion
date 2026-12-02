@@ -295,3 +295,41 @@ exit code: 0
 
 Note: cycle 7 came from the diagnostic log added in 264fde7: "[reply] phrased 1 questions, expected 0" on the #72 preview.
 
+=== Cycle 8 T4 Accept rechecks the slot (red) ===
+Time: 2026-12-01 23:44 PST
+Base commit: 2a22c07
+$ npx vitest run
+    601|     ]);
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+ FAIL  src/server/chat/capture-message.test.ts > captureMessage: from a deadline to a time block (#13) > T4: Accept on a slot that has already started books nothing and proposes one from now
+AssertionError: expected [ { id: 'msg-1:task:0:block', …(6) } ] to deeply equal [ ObjectContaining{…} ]
+- Expected
++ Received
+  [
+    {
+-     "end": "2026-11-24T20:30:00Z",
+-     "start": "2026-11-24T18:30:00Z",
+-     "status": "proposed",
++     "end": "2026-11-24T20:00:00Z",
++     "id": "msg-1:task:0:block",
++     "start": "2026-11-24T18:00:00Z",
++     "status": "accepted",
++     "taskId": "msg-1:task:0",
++     "userId": "user-alice",
++     "version": 2,
+    },
+  ]
+ ❯ src/server/chat/capture-message.test.ts:625:43
+    623|     });
+    624|
+    625|     expect(await repos.timeBlocks.list()).toEqual([
+       |                                           ^
+    626|       expect.objectContaining({ start: later, end: "2026-11-24T20:30:0…
+    627|     ]);
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+ Test Files  2 failed | 21 passed (23)
+      Tests  5 failed | 268 passed (273)
+exit code: 1
+
+Note: cycle 8 comes from Sihui's review of #72. "is free when ..." and "only touches its edges" are guard cases that pass during red; the five other cases fail on the missing check.
+

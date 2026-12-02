@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextSchedulingSteps, type NextSchedulingStepsInput } from "@/domain/scheduling/next-steps";
+import { checkProposedBlock, nextSchedulingSteps, type NextSchedulingStepsInput } from "@/domain/scheduling/next-steps";
 import type { OpenQuestion, Task, TimeBlock, User } from "@/domain/records";
 
 // Monday, November 30, 2026, 9:00 in Los Angeles (17:00 UTC).
@@ -130,5 +130,37 @@ describe("nextSchedulingSteps: what to ask or propose once a task has a deadline
     const tasks = [task("t1"), task("t2"), task("t3")];
     expect(nextSchedulingSteps(input({ tasks, limit: 1 })).map((step) => step.task.id)).toEqual(["t1"]);
     expect(nextSchedulingSteps(input({ tasks, limit: 0 }))).toEqual([]);
+  });
+});
+
+describe("checkProposedBlock: Accept books a proposal only if its time is still free", () => {
+  // Tuesday, December 1, 9:00 to 10:00 in Los Angeles.
+  const block = proposed("t1", "2026-12-01T17:00:00Z", "2026-12-01T18:00:00Z");
+  const commitment = (start: string, end: string) => ({ id: "c1", userId: "alice", version: 0, start, end });
+  const check = (extra: Partial<Parameters<typeof checkProposedBlock>[0]> = {}) =>
+    checkProposedBlock({ block, blocks: [block], commitments: [], now: NOW, ...extra });
+
+  it("is free when it has not started and nothing else takes its time, itself included", () => {
+    expect(check()).toEqual({ kind: "free" });
+  });
+
+  it("is taken once its start has passed", () => {
+    expect(check({ now: "2026-12-01T17:00:01Z" })).toEqual({ kind: "taken", reason: "started" });
+  });
+
+  it("is taken when a fixed commitment added since overlaps it", () => {
+    const lecture = commitment("2026-12-01T17:30:00Z", "2026-12-01T19:00:00Z");
+    expect(check({ commitments: [lecture] })).toEqual({ kind: "taken", reason: "overlaps" });
+  });
+
+  it("is taken when another block overlaps it", () => {
+    const other = proposed("t2", "2026-12-01T16:30:00Z", "2026-12-01T17:30:00Z", "accepted");
+    expect(check({ blocks: [block, other] })).toEqual({ kind: "taken", reason: "overlaps" });
+  });
+
+  it("is free when another commitment only touches its edges", () => {
+    const before = commitment("2026-12-01T16:00:00Z", "2026-12-01T17:00:00Z");
+    const after = { ...commitment("2026-12-01T18:00:00Z", "2026-12-01T19:00:00Z"), id: "c2" };
+    expect(check({ commitments: [before, after] })).toEqual({ kind: "free" });
   });
 });

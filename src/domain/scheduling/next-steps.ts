@@ -25,6 +25,20 @@ export interface NextSchedulingStepsInput {
 
 export const blockId = (taskId: string): string => `${taskId}:block`;
 
+export interface ProposedBlockCheckInput {
+  block: TimeBlock;
+  blocks: TimeBlock[];
+  commitments: FixedCommitment[];
+  now: string;
+}
+
+export type ProposedBlockCheck = { kind: "free" } | { kind: "taken"; reason: "started" | "overlaps" };
+
+export function checkProposedBlock(input: ProposedBlockCheckInput): ProposedBlockCheck {
+  void input;
+  return { kind: "free" };
+}
+
 const isFinished = (task: Task) => task.status === "completed" || task.status === "canceled";
 const hasOpen = (questions: OpenQuestion[], topic: OpenQuestion["topic"], taskId?: string) =>
   questions.some((q) => q.status === "open" && q.topic === topic && (taskId === undefined || q.taskId === taskId));

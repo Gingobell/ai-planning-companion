@@ -578,6 +578,56 @@ describe("captureMessage: from a deadline to a time block (#13)", () => {
     ]);
   });
 
+  it("T4: Accept on a slot a commitment took since the proposal books nothing and proposes the next free one", async () => {
+    await setAvailability(WEEKDAYS_9_TO_5);
+    await send("msg-1", "Lab 5 is due Thursday at 11:59 pm and takes 2 hours.", [
+      extracted(labWithEstimate),
+      NO_PHRASING,
+    ]).result;
+    // Tuesday 11:00 to 12:00 in Los Angeles, inside the proposed 10:00 to 12:00.
+    await repos.fixedCommitments.save({
+      id: "lecture",
+      userId: ALICE,
+      version: 0,
+      start: "2026-11-24T19:00:00Z",
+      end: "2026-11-24T20:00:00Z",
+    });
+    const accept = { blockId: `${LAB_ID}:block`, start: "2026-11-24T18:00:00Z", reply: "accept" as const };
+    const outcome = await send("msg-2", "Accept", [NO_PHRASING], undefined, accept).result;
+
+    // Tuesday 12:00 to 14:00, after the commitment.
+    expect(await repos.timeBlocks.list()).toEqual([
+      expect.objectContaining({ start: "2026-11-24T20:00:00Z", end: "2026-11-24T22:00:00Z", status: "proposed" }),
+    ]);
+    expect(outcome.kind === "captured" && outcome.reply).toContain('I could not book "Lab 5 for CS6983"');
+  });
+
+  it("T4: Accept on a slot that has already started books nothing and proposes one from now", async () => {
+    await setAvailability(WEEKDAYS_9_TO_5);
+    await send("msg-1", "Lab 5 is due Thursday at 11:59 pm and takes 2 hours.", [
+      extracted(labWithEstimate),
+      NO_PHRASING,
+    ]).result;
+    const fake = createFakeLanguageModel(NO_PHRASING);
+    // Tuesday 10:30 in Los Angeles, half an hour into the proposed 10:00 to 12:00.
+    const later = "2026-11-24T18:30:00Z";
+    const outcome = await captureMessage({
+      repos,
+      model: fake.model,
+      userId: ALICE,
+      messageId: "msg-2",
+      text: "Accept",
+      now: later,
+      timeZone: TZ,
+      blockChoice: { blockId: `${LAB_ID}:block`, start: "2026-11-24T18:00:00Z", reply: "accept" },
+    });
+
+    expect(await repos.timeBlocks.list()).toEqual([
+      expect.objectContaining({ start: later, end: "2026-11-24T20:30:00Z", status: "proposed" }),
+    ]);
+    expect(outcome.kind === "captured" && outcome.reply).toContain('I could not book "Lab 5 for CS6983"');
+  });
+
   it("T5: a retry of the same message saves no second block or question", async () => {
     await setAvailability(WEEKDAYS_9_TO_5);
     const first = capture(
