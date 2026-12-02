@@ -17,6 +17,7 @@ Every project rule lives in one file. Before changing an area, read its rule fil
 | Product behavior, user stories, edge cases | [docs/product/PRD.md](docs/product/PRD.md) | Any feature work, frontend or backend |
 | UI style, tokens, spacing, controls, adaptive layout | [DESIGN.md](DESIGN.md) | Any frontend or styling change |
 | Test-driven development protocol | [docs/engineering/tdd-workflow.md](docs/engineering/tdd-workflow.md) | Writing or changing any code |
+| Definition of Done, including security acceptance criteria | [docs/engineering/definition-of-done.md](docs/engineering/definition-of-done.md) | Opening a pull request and marking an issue done |
 | Architecture, stack, coding conventions, security | this file (CLAUDE.md) | Any code change |
 | Project 3 course requirements, status and evidence | [docs/plans/p3-requirements.md](docs/plans/p3-requirements.md) | Planning work, choosing what to build next, and finishing any item it lists |
 | Project 3 work split and ownership | [docs/plans/p3-work-split.md](docs/plans/p3-work-split.md) | Starting work in any area, and before changing code in an area another partner owns |

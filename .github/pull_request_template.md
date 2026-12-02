@@ -14,6 +14,7 @@ Closes #
 - [ ] `npm test`
 - [ ] `npm run build`
 - [ ] TDD red and green commits and evidence in `docs/evidence/` (TDD features only, see `docs/plans/p3-work-split.md`)
+- [ ] [Definition of Done](../docs/engineering/definition-of-done.md) met, including the security criteria and a `security-reviewer` run for changes under `src/`
 
 ## AI disclosure
 - AI-generated: about __% of the code and text
