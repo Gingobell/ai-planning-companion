@@ -1,0 +1,245 @@
+TDD evidence for preference and temporary context rules (#36). Plan: docs/plans/preference-rules.md. Built with the tdd-cycle skill v1.
+Local paths in the Vitest output are replaced with <repo>. Test results are unchanged.
+
+=== Cycle 1 AC1 red ===
+Time: 2026-12-01 15:35 PST
+Base commit: 2cce1c8
+$ npx vitest run
+     33|   throw new Error("not implemented");
+       |         ^
+     34| }
+     35|
+ ❯ src/domain/preferences/preference-state.test.ts:47:14
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/7]⎯
+ FAIL  src/domain/preferences/preference-state.test.ts > preference state > AC1: states change only through these functions > removes a confirmed preference
+Error: not implemented
+ ❯ removePreference src/domain/preferences/preference-state.ts:38:9
+     36| export function removePreference(preference: Preference): PreferenceRe…
+     37|   void preference;
+     38|   throw new Error("not implemented");
+       |         ^
+     39| }
+     40|
+ ❯ src/domain/preferences/preference-state.test.ts:51:14
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/7]⎯
+ FAIL  src/domain/preferences/preference-state.test.ts > preference state > AC1: states change only through these functions > marks a corrected preference and returns a confirmed replacement in the user's words
+Error: not implemented
+ ❯ correctPreference src/domain/preferences/preference-state.ts:44:9
+     42|   void preference;
+     43|   void replacement;
+     44|   throw new Error("not implemented");
+       |         ^
+     45| }
+     46|
+ ❯ src/domain/preferences/preference-state.test.ts:61:14
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/7]⎯
+ Test Files  1 failed | 19 passed (20)
+      Tests  7 failed | 236 passed (243)
+exit code: 1
+
+=== Cycle 1 AC1 green ===
+Time: 2026-12-01 15:35 PST
+Base commit: 394b13b
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  20 passed (20)
+      Tests  243 passed (243)
+exit code: 0
+
+=== Cycle 2 AC2 red ===
+Time: 2026-12-01 15:36 PST
+Base commit: 0a60ee4
+$ npx vitest run
+      6|   throw new Error("not implemented");
+       |         ^
+      7| }
+      8|
+ ❯ src/domain/preferences/planning-inputs.test.ts:29:14
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+ FAIL  src/domain/preferences/planning-inputs.test.ts > preferencesForPlanning > AC2: only confirmed preferences are used for planning > matches the scope regardless of case and surrounding spaces
+Error: not implemented
+ ❯ preferencesForPlanning src/domain/preferences/planning-inputs.ts:6:9
+      4|   void preferences;
+      5|   void scope;
+      6|   throw new Error("not implemented");
+       |         ^
+      7| }
+      8|
+ ❯ src/domain/preferences/planning-inputs.test.ts:36:14
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+ FAIL  src/domain/preferences/planning-inputs.test.ts > preferencesForPlanning > AC2: only confirmed preferences are used for planning > never uses a tentative preference, even when it is the only one for the scope
+Error: not implemented
+ ❯ preferencesForPlanning src/domain/preferences/planning-inputs.ts:6:9
+      4|   void preferences;
+      5|   void scope;
+      6|   throw new Error("not implemented");
+       |         ^
+      7| }
+      8|
+ ❯ src/domain/preferences/planning-inputs.test.ts:40:14
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+ Test Files  1 failed | 20 passed (21)
+      Tests  3 failed | 243 passed (246)
+exit code: 1
+
+=== Cycle 2 AC2 green ===
+Time: 2026-12-01 15:36 PST
+Base commit: 1ef7426
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  21 passed (21)
+      Tests  246 passed (246)
+exit code: 0
+
+=== Cycle 3 AC3 red (the two 'allowed' cases pass already, since nothing is rejected yet; the four rejection cases fail on the missing behavior) ===
+Time: 2026-12-01 15:36 PST
+Base commit: b9a495f
+$ npx vitest run
+- Expected
++ Received
+  {
+-   "kind": "rejected",
+-   "reason": "previously-removed",
++   "kind": "updated",
++   "preference": {
++     "description": " interview PRACTICE in the evening ",
++     "id": "pref-3",
++     "preferredWindow": {
++       "end": "21:00",
++       "start": "19:00",
++     },
++     "scope": "Interview Practice",
++     "source": "confirmed-inference",
++     "status": "tentative",
++     "userId": "user-1",
++     "version": 0,
++   },
+  }
+ ❯ src/domain/preferences/preference-state.test.ts:89:59
+     87|           scope: "Interview Practice",
+     88|         };
+     89|         expect(suggestPreference(again, [saved(status)])).toEqual({ ki…
+       |                                                           ^
+     90|       },
+     91|     );
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+ Test Files  1 failed | 20 passed (21)
+      Tests  4 failed | 248 passed (252)
+exit code: 1
+
+=== Cycle 3 AC3 green ===
+Time: 2026-12-01 15:37 PST
+Base commit: 001c5f7
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  21 passed (21)
+      Tests  252 passed (252)
+exit code: 0
+
+=== Cycle 4 AC4 red ===
+Time: 2026-12-01 15:37 PST
+Base commit: 6d95a8c
+$ npx vitest run
+     25|   throw new Error("not implemented");
+       |         ^
+     26| }
+     27|
+ ❯ src/domain/preferences/planning-inputs.test.ts:65:14
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+ FAIL  src/domain/preferences/planning-inputs.test.ts > activeContexts > AC4: a temporary condition stops applying at its end > does not apply before it starts
+Error: not implemented
+ ❯ activeContexts src/domain/preferences/planning-inputs.ts:25:9
+     23|   void contexts;
+     24|   void now;
+     25|   throw new Error("not implemented");
+       |         ^
+     26| }
+     27|
+ ❯ src/domain/preferences/planning-inputs.test.ts:69:14
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+ FAIL  src/domain/preferences/planning-inputs.test.ts > activeContexts > AC4: a temporary condition stops applying at its end > compares instants, however they are written
+Error: not implemented
+ ❯ activeContexts src/domain/preferences/planning-inputs.ts:25:9
+     23|   void contexts;
+     24|   void now;
+     25|   throw new Error("not implemented");
+       |         ^
+     26| }
+     27|
+ ❯ src/domain/preferences/planning-inputs.test.ts:73:14
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+ Test Files  1 failed | 20 passed (21)
+      Tests  5 failed | 252 passed (257)
+exit code: 1
+
+=== Cycle 4 AC4 green ===
+Time: 2026-12-01 15:38 PST
+Base commit: 0d0f4c4
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  21 passed (21)
+      Tests  257 passed (257)
+exit code: 0
+
+=== Cycle 5 AC5 red ===
+Time: 2026-12-01 15:38 PST
+Base commit: 9188c45
+$ npx vitest run
+     22|
+ ❯ plan src/domain/preferences/planning-inputs.test.ts:94:26
+ ❯ src/domain/preferences/planning-inputs.test.ts:103:14
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+ FAIL  src/domain/preferences/planning-inputs.test.ts > preferredWindowFor with scheduling > AC5: a preference never overrides fixed commitments or deadlines > schedules around a commitment that takes the preferred evening and says the preference was not met
+Error: not implemented
+ ❯ preferredWindowFor src/domain/preferences/planning-inputs.ts:20:9
+     18|   void preferences;
+     19|   void scope;
+     20|   throw new Error("not implemented");
+       |         ^
+     21| }
+     22|
+ ❯ plan src/domain/preferences/planning-inputs.test.ts:94:26
+ ❯ src/domain/preferences/planning-inputs.test.ts:113:14
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+ FAIL  src/domain/preferences/planning-inputs.test.ts > preferredWindowFor with scheduling > AC5: a preference never overrides fixed commitments or deadlines > keeps the deadline when the preferred evening only comes after it
+Error: not implemented
+ ❯ preferredWindowFor src/domain/preferences/planning-inputs.ts:20:9
+     18|   void preferences;
+     19|   void scope;
+     20|   throw new Error("not implemented");
+       |         ^
+     21| }
+     22|
+ ❯ plan src/domain/preferences/planning-inputs.test.ts:94:26
+ ❯ src/domain/preferences/planning-inputs.test.ts:122:14
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+ Test Files  1 failed | 20 passed (21)
+      Tests  4 failed | 257 passed (261)
+exit code: 1
+
+=== Cycle 5 AC5 green ===
+Time: 2026-12-01 15:38 PST
+Base commit: 9ea160e
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  21 passed (21)
+      Tests  261 passed (261)
+exit code: 0
+
+=== Cycle 6 AC6 (passed on its first run, not a red step: the rules already return new objects) ===
+Time: 2026-12-01 15:39 PST
+Base commit: 8401bcd
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  22 passed (22)
+      Tests  270 passed (270)
+exit code: 0
+
+=== Refactor ===
+Time: 2026-12-01 15:39 PST
+Shared normalizedText for scope and description comparisons, used by both rule files.
+$ npx vitest run
+ Test Files  22 passed (22)
+      Tests  270 passed (270)
+Cycles 1 to 5 had no separate refactor step; this one covers the duplication they left.
+
