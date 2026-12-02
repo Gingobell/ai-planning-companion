@@ -12,10 +12,19 @@ printf '%s\n' "$command" | grep -Eq '(^|[;&|(])[[:space:]]*git[[:space:]]+push([
 cd "${CLAUDE_PROJECT_DIR:-$(pwd)}" || exit 0
 git fetch -q origin 2>/dev/null || exit 0
 
-branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null) || exit 0
-mine=$(git diff --name-only origin/main...HEAD 2>/dev/null | sort -u)
-behind=$(git rev-list --count HEAD..origin/main 2>/dev/null || echo 0)
-main_files=$(git diff --name-only HEAD...origin/main 2>/dev/null | sort -u)
+# The branch being pushed: the one named in the command (`git push origin <branch>` or `<branch>:<remote>`),
+# else the checked-out one. The hook runs before the whole command, so `git checkout x && git push origin x`
+# must be checked as x, not as the branch checked out when the command starts.
+named=$(printf '%s\n' "$command" | sed -nE 's/.*git[[:space:]]+push([[:space:]]+-[^[:space:]]+)*[[:space:]]+[^-[:space:]][^[:space:]]*[[:space:]]+([^-[:space:];&|][^[:space:];&|]*).*/\2/p' | head -n 1 | cut -d: -f1)
+if [ -n "$named" ] && git rev-parse --verify -q "refs/heads/$named" >/dev/null; then
+  branch=$named
+else
+  branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null) || exit 0
+fi
+ref="refs/heads/$branch"
+mine=$(git diff --name-only "origin/main...$ref" 2>/dev/null | sort -u)
+behind=$(git rev-list --count "$ref..origin/main" 2>/dev/null || echo 0)
+main_files=$(git diff --name-only "$ref...origin/main" 2>/dev/null | sort -u)
 me=$(gh api user -q .login 2>/dev/null || echo "")
 others=$(gh pr list --state open --json number,title,author,headRefName,headRefOid,files \
   --jq ".[] | select(.headRefName != \"$branch\" and .author.login != \"$me\")" 2>/dev/null || echo "")
@@ -28,9 +37,9 @@ if [ "$behind" -gt 0 ]; then
   overlap=$([ -n "$mine" ] && printf '%s\n' "$main_files" | grep -Fx -f "$mine_list")
   report="$report
 - main has $behind commit(s) this branch does not have.${overlap:+ Files changed on both sides: $(echo $overlap)}"
-  if ! git merge-tree --write-tree HEAD origin/main >/dev/null 2>&1; then
+  if ! git merge-tree --write-tree "$ref" origin/main >/dev/null 2>&1; then
     report="$report
-- Merging main into this branch has conflicts: $(git merge-tree --write-tree --name-only HEAD origin/main 2>/dev/null | sed -n '2,/^$/p' | tr '\n' ' ')"
+- Merging main into this branch has conflicts: $(git merge-tree --write-tree --name-only "$ref" origin/main 2>/dev/null | sed -n '2,/^$/p' | tr '\n' ' ')"
   fi
 fi
 if [ -n "$others" ]; then
