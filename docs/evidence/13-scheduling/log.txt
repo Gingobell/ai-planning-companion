@@ -342,3 +342,41 @@ $ npx vitest run
       Tests  273 passed (273)
 exit code: 0
 
+=== Cycle 9 chat actions check every argument (red) ===
+Time: 2026-12-02 17:17 PST
+Base commit: 184e205
+$ npx vitest run
++   "error": "",
++   "kind": "invalid",
+  }
+ ❯ src/server/chat/action-input.test.ts:63:61
+     61|
+     62|   it("accepts accept and another-time", () => {
+     63|     expect(parseBlockAnswer({ ...press, reply: "accept" })).toEqual({
+       |                                                             ^
+     64|       kind: "ok",
+     65|       value: { text: "Accept", messageId: MESSAGE_ID, blockId: press.b…
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/8]⎯
+ FAIL  src/server/chat/action-input.test.ts > parseBlockAnswer: Accept or Another time on a proposed block > refuses a block id or start that is not a string, a start that is not an instant, and any other reply
+AssertionError: expected { kind: 'invalid', error: '' } to deeply equal { kind: 'invalid', …(1) }
+- Expected
++ Received
+  {
+-   "error": "Something went wrong. Please try again.",
++   "error": "",
+    "kind": "invalid",
+  }
+ ❯ src/server/chat/action-input.test.ts:71:74
+     69|
+     70|   it("refuses a block id or start that is not a string, a start that i…
+     71|     expect(parseBlockAnswer({ ...press, blockId: {}, reply: "accept" }…
+       |                                                                          ^
+     72|     expect(parseBlockAnswer({ ...press, start: 0, reply: "accept" })).…
+     73|     expect(parseBlockAnswer({ ...press, start: "tomorrow", reply: "acc…
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/8]⎯
+ Test Files  1 failed | 26 passed (27)
+      Tests  8 failed | 307 passed (315)
+exit code: 1
+
+Note: cycle 9 comes from the security-reviewer run on #72 (A03, low): chat server actions did not check their arguments at runtime.
+
