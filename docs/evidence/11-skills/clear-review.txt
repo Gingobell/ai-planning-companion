@@ -1,0 +1,44 @@
+clear-review skill: real use of v1 and the v2 changes it led to (issue #28)
+
+v1 was merged in PR #67 on 2026-11-25. Both partners used it on real pull requests, and its pre-push hook ran
+on every push made with Claude Code.
+
+=== Use 1: Sihui reviews #68 and #69 with the skill (2026-11-27) ===
+Both reviews have one point per C.L.E.A.R. letter and an approval, as step 4 of the skill asks.
+- #69 Logic: "the server trims text but submissionFor compares it untrimmed, so a retry that only adds a space
+  gets a new id and could save twice". Confirmed in src/server/chat/actions.ts (text is trimmed before saving)
+  and fixed with a red/green cycle: e3dce2c (red), c00b7fc (green), logged in docs/evidence/09-capture/log.txt.
+- #68 Context: "English only, Chinese out of scope" is a product scope change that belongs in the PRD, not only
+  in the feature plan. Moved to docs/product/PRD.md in #70, approved by Sihui and merged on 2026-11-29.
+Lesson for v2: the Logic checklist did not ask to compare client and server handling of the same value, and the
+Context checklist did not say where scope decisions live. Both reviews found the issue anyway; v2 makes them
+part of the checklist.
+
+=== Use 2: the "Before pushing your own work" check (2026-11-25 to 2026-11-27) ===
+- Push of feat/clarify (#65), 2026-11-25: paused once, "Open PR #64 by BeautySharon ... No shared files."
+  Outcome: pushed as is, as the skill says for unrelated changes.
+- Pushes of fix/answer-misread (#68) and fix/composer-resend-id (#69): the same finding, pushed as is.
+- Push of fix/composer-resend-id with the review fix, 2026-11-27: the command was
+  "git checkout -q fix/composer-resend-id && git push origin fix/composer-resend-id". The hook did not pause.
+  Running it by hand on that branch paused with "main has 7 commit(s) this branch does not have." The hook
+  runs before the whole command, so it had checked docs/english-only, the branch checked out when the command
+  started, which had nothing to report. Timing was ruled out: the hook takes about 1.2 s on main.
+  No harm this time (no shared files, no conflicts), but a push could skip the check.
+Lesson for v2: the hook must check the branch named in the push command.
+
+=== Use 3: posting in the human's name (2026-11-27) ===
+Before merging #69, Claude posted a one-line note on the PR ("Thanks, trimmed comparison added ... Merging.")
+without showing it to the human first. The skill's step 4 covered reviews but read as if short notes were fine.
+Lesson for v2: every comment posted in the human's name is shown first.
+
+=== v2 hook check, run by hand on 2026-11-30 ===
+On branch chore/clear-review-v2 (up to date with main), each command piped into
+.claude/hooks/pre-push-sync.sh as {"tool_input":{"command":...}}, with the "already discussed" marker removed
+before each run. fix/composer-resend-id is 10 commits behind main.
+  git checkout -q fix/composer-resend-id && git push origin fix/composer-resend-id
+    -> paused: "before pushing fix/composer-resend-id: main has 10 commit(s) this branch does not have."
+  git push -u origin fix/composer-resend-id                           -> paused, same finding
+  git push origin fix/composer-resend-id:fix/composer-resend-id       -> paused, same finding
+  git push                                                            -> passed (checked-out branch, nothing to report)
+  git push origin HEAD                                                -> passed (falls back to the checked-out branch)
+  echo "then git push origin x"                                       -> ignored (not a push command)
