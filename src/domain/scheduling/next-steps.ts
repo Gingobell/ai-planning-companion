@@ -37,7 +37,7 @@ export type ProposedBlockCheck = { kind: "free" } | { kind: "taken"; reason: "st
 
 const before = (a: string, b: string) => Temporal.Instant.compare(a, b) < 0;
 // Touching edges are not overlaps, as in recommendTimeBlock.
-const overlaps = (a: TimeInterval, b: TimeInterval) => before(a.start, b.end) && before(b.start, a.end);
+export const overlaps = (a: TimeInterval, b: TimeInterval) => before(a.start, b.end) && before(b.start, a.end);
 
 // A proposal waits for Accept while commitments and other blocks may be added, so Accept books it only if its
 // time is still free and has not started (PRD Section 6: never double-booked, changes build on the latest state).

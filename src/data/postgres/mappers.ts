@@ -5,6 +5,7 @@ import type {
   Goal,
   Message,
   OpenQuestion,
+  PlanEdit,
   Preference,
   ProgressReport,
   Reminder,
@@ -164,4 +165,10 @@ export const progressReportMapper = {
     ...row,
     reportedAt: instant(row.reportedAt),
   }),
+};
+
+// Changes are whole records stored as jsonb, so they come back as they were saved.
+export const planEditMapper = {
+  toRow: (edit: PlanEdit) => edit,
+  fromRow: (row: Row<typeof schema.planEdits>): PlanEdit => ({ ...row, madeAt: instant(row.madeAt) }),
 };
