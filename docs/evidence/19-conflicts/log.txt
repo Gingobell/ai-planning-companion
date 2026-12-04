@@ -270,3 +270,12 @@ Received: "You write a planning assistant's short chat reply. Write it in the la
       Tests  3 failed | 425 passed (428)
 exit code: 1
 
+=== Fix cycle E1/E4 green ===
+Time: 2026-12-04 13:30 PST
+Base commit: f311a5e
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  35 passed (35)
+      Tests  428 passed (428)
+exit code: 0
+

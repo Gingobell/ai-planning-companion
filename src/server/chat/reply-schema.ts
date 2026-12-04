@@ -7,14 +7,16 @@ export type ReplyQuestion =
   | { topic: "availability"; task: string };
 
 // What the user may choose when work does not fit; the assistant offers these and applies none of them.
-export type NoFitAlternative = "shorter session" | "more working hours" | "a new date you set" | "cancel the task";
+// Worded as the end of "you can ...", so the model and the template use the same phrases.
+export type NoFitAlternative =
+  "take the shorter session I suggest" | "add working hours" | "set a new date yourself" | "cancel the task";
 
 export type NoFit =
   | { task: string; due: string; reason: "deadline passed"; alternatives: NoFitAlternative[] }
   | {
       task: string;
       due: string;
-      reason: "no free time before the deadline";
+      reason: "not enough free time before the deadline";
       needed: string;
       // Missing when no time at all is free before the deadline.
       longestFree?: string;
@@ -61,11 +63,13 @@ export function replySystemPrompt(): string {
     "Confirm only what saved, deadlinesSet, estimatesSet, workingHoursSet, blocksProposed, blocksBooked,",
     "blocksNotBooked and noFit contain, keeping titles, dates, times and durations as given; add no other facts, and",
     "never suggest a date or duration that the facts do not give. Present a proposed block as",
-    "a suggestion the user can accept. Explain each noFit entry as a conflict with its facts: the deadline passed, or",
-    "the time needed against the longest free time (no free time when longestFree is missing); then offer only its",
-    "alternatives, as the user's choice. Keep every deadline as given: never suggest or set a deadline.",
-    "A blocksProposed entry with shorterSession is that shorter session; with preferenceNotMet, first say that no",
-    "time in those preferred hours fits before the deadline, then suggest the block.",
+    "a suggestion the user can accept. Explain each noFit entry as a conflict with its facts: the deadline passed;",
+    "or the task needs `needed` while the longest free stretch before the deadline is `longestFree` (when longestFree",
+    "is missing, no time at all is free). Say the deadline was not changed, then offer only its alternatives, as the",
+    "user's choice, in a natural sentence such as 'you can add working hours or set a new date yourself'. Keep every",
+    "deadline as given: never suggest or set a deadline. A blocksProposed entry with shorterSession is the shorter",
+    "session for that noFit entry. Only for a blocksProposed entry that has preferenceNotMet, first say that no time",
+    "in those preferred hours fits before the deadline; never mention preferred hours otherwise.",
     "A blocksNotBooked entry means the user accepted that time but it was no longer free: say it was not booked and",
     "why, before any new proposal.",
     "Then ask each entry of questions in order. deadline: without suggestedTarget, ask when the task is due and",

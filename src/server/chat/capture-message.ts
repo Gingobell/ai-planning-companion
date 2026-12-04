@@ -33,7 +33,6 @@ import {
   replySchema,
   replySystemPrompt,
   type NoFit,
-  type NoFitAlternative,
   type ReplyFacts,
   type ReplyQuestion,
 } from "@/server/chat/reply-schema";
@@ -130,13 +129,6 @@ function templateQuestion(question: ReplyQuestion): string {
   }
 }
 
-const ALTERNATIVE_WORDING: Record<NoFitAlternative, string> = {
-  "shorter session": "take the shorter session I suggest",
-  "more working hours": "add working hours",
-  "a new date you set": "set a new date yourself",
-  "cancel the task": "cancel the task",
-};
-
 // "a", "a or b", "a, b or c".
 function eitherOf(parts: string[]): string {
   return parts.length <= 1 ? parts.join("") : `${parts.slice(0, -1).join(", ")} or ${parts.at(-1)}`;
@@ -150,8 +142,7 @@ function templateNoFit(entry: NoFit): string {
       : entry.longestFree === undefined
         ? `"${entry.task}" needs ${entry.needed}, but there is no free time in your working hours before its deadline, ${entry.due}.`
         : `"${entry.task}" needs ${entry.needed}, but the longest free time in your working hours before its deadline, ${entry.due}, is ${entry.longestFree}.`;
-  const choices = eitherOf(entry.alternatives.map((alternative) => ALTERNATIVE_WORDING[alternative]));
-  return `${conflict} I did not change the deadline; you can ${choices}.`;
+  return `${conflict} I did not change the deadline; you can ${eitherOf(entry.alternatives)}.`;
 }
 
 function templateProposal({ task, when, shorterSession, preferenceNotMet }: ReplyFacts["blocksProposed"][number]) {
@@ -167,17 +158,21 @@ function conflictFacts(step: SchedulingStep, timeZone: string): NoFit[] {
   if ((step.kind !== "no-fit" && step.kind !== "propose-shorter") || step.task.deadline === undefined) return [];
   const conflict = { task: step.task.title, due: describeDeadline(step.task.deadline.at, timeZone) };
   if (step.kind === "no-fit" && step.reason === "deadline-passed") {
-    return [{ ...conflict, reason: "deadline passed", alternatives: ["a new date you set", "cancel the task"] }];
+    return [{ ...conflict, reason: "deadline passed", alternatives: ["set a new date yourself", "cancel the task"] }];
   }
   const shorter = step.kind === "propose-shorter";
   const freeMinutes = shorter ? intervalMinutes(step.block) : step.longestFreeMinutes;
   return [
     {
       ...conflict,
-      reason: "no free time before the deadline",
+      reason: "not enough free time before the deadline",
       needed: describeMinutes(step.neededMinutes),
       ...(freeMinutes === 0 ? {} : { longestFree: describeMinutes(freeMinutes) }),
-      alternatives: [...(shorter ? (["shorter session"] as const) : []), "more working hours", "a new date you set"],
+      alternatives: [
+        ...(shorter ? (["take the shorter session I suggest"] as const) : []),
+        "add working hours",
+        "set a new date yourself",
+      ],
     },
   ];
 }
