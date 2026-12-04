@@ -1,7 +1,12 @@
-import type { BlockChange } from "@/domain/editing/edit-block";
-import type { TaskChange } from "@/domain/editing/edit-task";
-import type { EditedRecord, Id } from "@/domain/records";
+import { Temporal } from "temporal-polyfill";
+import { editBlock, type BlockChange } from "@/domain/editing/edit-block";
+import { editTask, type TaskChange } from "@/domain/editing/edit-task";
+import { undoEdit } from "@/domain/editing/undo-edit";
+import type { EditedRecord, Id, PlanEdit, Task, TimeBlock, User } from "@/domain/records";
+import type { SaveResult } from "@/domain/repositories";
 import type { ScopedRepositories } from "@/data/scoped-repositories";
+import { explainBlockConflict, explainTaskConflict, explainUndoConflict } from "@/server/editing/explain";
+import { replanReminders } from "@/server/preferences/apply";
 
 // The work behind the direct editing actions (#16), kept apart from Next.js so it runs in tests on the
 // in-memory store. Every read and write goes through the signed-in user's scoped repositories.
@@ -29,21 +34,193 @@ export interface TaskEdit {
   change: TaskChange;
 }
 
-const NOT_BUILT: EditOutcome = { status: "error", error: "Not built yet." };
+const error = (message: string): EditOutcome => ({ status: "error", error: message });
+const MISSING = error("This item no longer exists. Reload to see the latest plan.");
+const CHANGED = error("This was changed since you opened it. Reload to see the latest version and try again.");
+const NOT_SAVED = error("Not saved, please try again.");
+const NOTHING_TO_UNDO = error("There is nothing to undo.");
 
+interface RecordStore<T> {
+  save(record: T): Promise<SaveResult<T>>;
+  remove(id: Id): Promise<void>;
+}
+
+// Saves `after` on top of `before` (its version is already set), or removes `before` when there is no `after`.
+async function write<T extends Task | TimeBlock>(
+  store: RecordStore<T>,
+  before: T | undefined,
+  after: T | undefined,
+): Promise<{ before?: T; after?: T } | undefined> {
+  if (after !== undefined) {
+    const result = await store.save(after);
+    if (result.kind !== "saved") return undefined;
+    return before === undefined ? { after: result.record } : { before, after: result.record };
+  }
+  if (before === undefined) return undefined;
+  await store.remove(before.id);
+  return { before };
+}
+
+async function perform(repos: ScopedRepositories, planned: EditedRecord): Promise<EditedRecord | undefined> {
+  if (planned.target === "task") {
+    const done = await write<Task>(repos.tasks, planned.before, planned.after);
+    return done && { target: "task", ...done };
+  }
+  const done = await write<TimeBlock>(repos.timeBlocks, planned.before, planned.after);
+  return done && { target: "time-block", ...done };
+}
+
+// The write that takes a done change back: the old record on top of the new version, or the new one removed.
+function inverse(done: EditedRecord): EditedRecord {
+  const version = done.after?.version ?? 0;
+  if (done.target === "task") {
+    const restored = done.before && { ...done.before, version };
+    return { target: "task", ...(done.after && { before: done.after }), ...(restored && { after: restored }) };
+  }
+  const restored = done.before && { ...done.before, version };
+  return { target: "time-block", ...(done.after && { before: done.after }), ...(restored && { after: restored }) };
+}
+
+async function revert(repos: ScopedRepositories, done: EditedRecord[]): Promise<void> {
+  for (const change of [...done].reverse()) await perform(repos, inverse(change));
+}
+
+// The repositories save one record at a time, so a change of several records is made all or nothing by hand:
+// when a save fails, the saves already made are taken back (PRD Section 6).
+async function performAll(repos: ScopedRepositories, planned: EditedRecord[]): Promise<EditedRecord[] | undefined> {
+  const done: EditedRecord[] = [];
+  for (const change of planned) {
+    const result = await perform(repos, change);
+    if (result === undefined) {
+      await revert(repos, done);
+      return undefined;
+    }
+    done.push(result);
+  }
+  return done;
+}
+
+const touchesBlocks = (changes: EditedRecord[]) => changes.some((change) => change.target === "time-block");
+
+// Reminders follow accepted blocks, so a moved or removed block replans them through Sihui's rules (#31).
+async function finish(context: EditContext, user: User | undefined, changes: EditedRecord[]): Promise<EditOutcome> {
+  if (user !== undefined && touchesBlocks(changes)) {
+    const replanned = await replanReminders(context, user);
+    if (replanned.status === "error") return replanned;
+  }
+  return { status: "saved", changes };
+}
+
+// Saves the planned changes and the undo record for them, or nothing at all.
+async function commit(context: EditContext, user: User | undefined, planned: EditedRecord[]): Promise<EditOutcome> {
+  const { repos, now } = context;
+  const done = await performAll(repos, planned);
+  if (done === undefined) return NOT_SAVED;
+  const edit: PlanEdit = {
+    id: context.newId(),
+    userId: context.userId,
+    version: 0,
+    changes: done,
+    madeAt: now,
+    status: "applied",
+  };
+  if ((await repos.planEdits.save(edit)).kind !== "saved") {
+    await revert(repos, done);
+    return NOT_SAVED;
+  }
+  return finish(context, user, done);
+}
+
+async function loadPlan(repos: ScopedRepositories) {
+  const [user, tasks, blocks, commitments] = await Promise.all([
+    repos.user.get(),
+    repos.tasks.list(),
+    repos.timeBlocks.list(),
+    repos.fixedCommitments.list(),
+  ]);
+  return { user, tasks, blocks, commitments, timeZone: user?.timeZone ?? "UTC" };
+}
+
+// Moves or removes one block (PRD US-02, issue #16). The task and its deadline are never changed.
 export async function editBlockTime(context: EditContext, edit: BlockEdit): Promise<EditOutcome> {
-  void context;
-  void edit;
-  return NOT_BUILT;
+  const { repos, now } = context;
+  const block = await repos.timeBlocks.get(edit.blockId);
+  if (block === undefined) return MISSING;
+  if (block.version !== edit.version) return CHANGED;
+  const plan = await loadPlan(repos);
+  const task = plan.tasks.find((candidate) => candidate.id === block.taskId);
+  const result = editBlock({
+    block,
+    change: edit.change,
+    task,
+    blocks: plan.blocks,
+    commitments: plan.commitments,
+    now,
+  });
+  switch (result.kind) {
+    case "unchanged":
+      return { status: "saved", changes: [] };
+    case "conflict":
+      return error(explainBlockConflict(result.conflict, plan));
+    case "moved":
+      return commit(context, plan.user, [{ target: "time-block", before: block, after: result.block }]);
+    case "removed":
+      return commit(context, plan.user, [{ target: "time-block", before: block }]);
+  }
 }
 
+// Changes one task's details (PRD US-02, issue #16).
 export async function editTaskDetails(context: EditContext, edit: TaskEdit): Promise<EditOutcome> {
-  void context;
-  void edit;
-  return NOT_BUILT;
+  const { repos, now } = context;
+  const task = await repos.tasks.get(edit.taskId);
+  if (task === undefined) return MISSING;
+  if (task.version !== edit.version) return CHANGED;
+  const [plan, goals] = await Promise.all([loadPlan(repos), repos.goals.list()]);
+  const result = editTask({ task, change: edit.change, blocks: plan.blocks, goals, now });
+  switch (result.kind) {
+    case "unchanged":
+      return { status: "saved", changes: [] };
+    case "conflict":
+      return error(explainTaskConflict(task, result.conflict, plan));
+    case "edited":
+      return commit(context, plan.user, [{ target: "task", before: task, after: result.task }]);
+  }
 }
 
+// Latest first; edits made in the same instant fall back to their ids, so the order is always the same.
+function latestEdit(edits: PlanEdit[]): PlanEdit | undefined {
+  return edits.toSorted((a, b) => Temporal.Instant.compare(b.madeAt, a.madeAt) || b.id.localeCompare(a.id))[0];
+}
+
+// Undoes the latest direct edit, once (issue #16).
 export async function undoLastEdit(context: EditContext): Promise<EditOutcome> {
-  void context;
-  return NOT_BUILT;
+  const { repos, now } = context;
+  const [plan, edits] = await Promise.all([loadPlan(repos), repos.planEdits.list()]);
+  const result = undoEdit({
+    edit: latestEdit(edits),
+    tasks: plan.tasks,
+    blocks: plan.blocks,
+    commitments: plan.commitments,
+    now,
+  });
+  if (result.kind === "nothing-to-undo") return NOTHING_TO_UNDO;
+  if (result.kind === "conflict") return error(explainUndoConflict(result.conflict, plan));
+
+  // Marked first, with its version checked, so two undo presses at once restore the records only once.
+  const marked = await repos.planEdits.save(result.edit);
+  if (marked.kind !== "saved") return NOTHING_TO_UNDO;
+  const find = <T extends { id: Id }>(records: T[], id: Id) => records.find((record) => record.id === id);
+  const planned = result.writes.map((undo): EditedRecord => {
+    const id = "remove" in undo ? undo.remove : undo.save.id;
+    if (undo.target === "task") {
+      return { target: "task", before: find(plan.tasks, id), after: "save" in undo ? undo.save : undefined };
+    }
+    return { target: "time-block", before: find(plan.blocks, id), after: "save" in undo ? undo.save : undefined };
+  });
+  const done = await performAll(repos, planned);
+  if (done === undefined) {
+    await repos.planEdits.save({ ...marked.record, status: "applied" });
+    return NOT_SAVED;
+  }
+  return finish(context, plan.user, done);
 }

@@ -169,3 +169,12 @@ AssertionError: expected { status: 'error', …(1) } to deeply equal { status: '
       Tests  12 failed | 383 passed (395)
 exit code: 1
 
+=== Cycle 4 E1/E5 apply layer green ===
+Time: 2026-12-03 23:52 PST
+Base commit: 837c843
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  34 passed (34)
+      Tests  395 passed (395)
+exit code: 0
+
