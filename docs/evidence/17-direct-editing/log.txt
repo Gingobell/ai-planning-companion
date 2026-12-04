@@ -133,3 +133,39 @@ $ npx vitest run
       Tests  383 passed (383)
 exit code: 0
 
+=== Cycle 4 E1/E5 apply layer red ===
+Time: 2026-12-03 23:49 PST
+Base commit: 1a8cad2
+$ npx vitest run
+-   "title": "Lab 5 report",
++   "title": "Lab 5 for CS6983",
+  }
+ ❯ src/server/editing/apply.test.ts:204:44
+    202|     await undoLastEdit(context);
+    203|     expect(await repos.timeBlocks.get(block.id)).toMatchObject({ start…
+    204|     expect(await repos.tasks.get(task.id)).toMatchObject({ title: "Lab…
+       |                                            ^
+    205|   });
+    206|
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/12]⎯
+ FAIL  src/server/editing/apply.test.ts > undoLastEdit > refuses when the record changed after the edit
+AssertionError: expected { status: 'error', …(1) } to deeply equal { status: 'error', …(1) }
+- Expected
++ Received
+  {
+-   "error": "This can't be undone because it was changed again afterwards.",
++   "error": "Not built yet.",
+    "status": "error",
+  }
+ ❯ src/server/editing/apply.test.ts:210:41
+    208|     await editTaskDetails(context, { taskId: task.id, version: 1, chan…
+    209|     await repos.tasks.save({ ...task, version: 2, title: "Lab 5 report…
+    210|     expect(await undoLastEdit(context)).toEqual({
+       |                                         ^
+    211|       status: "error",
+    212|       error: "This can't be undone because it was changed again afterw…
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/12]⎯
+ Test Files  1 failed | 33 passed (34)
+      Tests  12 failed | 383 passed (395)
+exit code: 1
+
