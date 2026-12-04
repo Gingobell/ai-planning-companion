@@ -178,3 +178,39 @@ $ npx vitest run
       Tests  395 passed (395)
 exit code: 0
 
+=== Cycle 5 action inputs red (the three refusal cases pass on the stub, noted as guards) ===
+Time: 2026-12-03 23:53 PST
+Base commit: c9a3e62
+$ npx vitest run
++   "error": "Something went wrong. Please reload the page and try again.",
++   "kind": "invalid",
+  }
+ ❯ src/server/editing/input.test.ts:49:48
+     47|       goalId: null,
+     48|     };
+     49|     expect(parseTaskEdit({ ...edit, change })).toEqual({ kind: "ok", v…
+       |                                                ^
+     50|     expect(parseTaskEdit({ ...edit, change: { deadline: null, estimate…
+     51|       kind: "ok",
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+ FAIL  src/server/editing/input.test.ts > parseTaskEdit: changing a task's details from a page > leaves the meaning of a bad estimate to the rules, which explain it
+AssertionError: expected { kind: 'invalid', …(1) } to match object { kind: 'ok' }
+(1 matching property omitted from actual)
+- Expected
++ Received
+  {
+-   "kind": "ok",
++   "kind": "invalid",
+  }
+ ❯ src/server/editing/input.test.ts:56:73
+     54|
+     55|   it("leaves the meaning of a bad estimate to the rules, which explain…
+     56|     expect(parseTaskEdit({ ...edit, change: { estimatedMinutes: 0 } })…
+       |                                                                         ^
+     57|   });
+     58|
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+ Test Files  1 failed | 34 passed (35)
+      Tests  4 failed | 398 passed (402)
+exit code: 1
+
