@@ -46,3 +46,7 @@ next-env.d.ts
 
 # Personal Claude Code memory (local only)
 CLAUDE.local.md
+
+# Playwright reports
+/playwright-report
+/test-results
