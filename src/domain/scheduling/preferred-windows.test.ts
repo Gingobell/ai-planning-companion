@@ -48,4 +48,8 @@ describe("preferredWindowsFor (U1)", () => {
   it("gives no window when no confirmed preference applies", () => {
     expect(preferredWindowsFor([task("t1"), task("t2", "writing")], [evening])).toEqual({});
   });
+
+  it.each(["tentative", "corrected", "removed"] as const)("never uses a %s preference (U3)", (status) => {
+    expect(preferredWindowsFor([task("t1", "interview practice")], [{ ...evening, status }])).toEqual({});
+  });
 });

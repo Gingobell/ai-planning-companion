@@ -195,3 +195,14 @@ $ npx vitest run
       Tests  454 passed (454)
 exit code: 0
 
+Note for cycle 6 U3: passed on its first run, not a red step. preferredWindowsFor (cycle 4 green) calls preferredWindowFor, which keeps confirmed preferences only, and chat reads saved preferences at each scheduling step, never messages. These tests pin that down for removed, corrected and tentative preferences, an older message, and Another time.
+
+=== Cycle 6 U3 test (passed on its first run) ===
+Time: 2026-12-04 14:16 PST
+Base commit: beb4de7
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  37 passed (37)
+      Tests  460 passed (460)
+exit code: 0
+

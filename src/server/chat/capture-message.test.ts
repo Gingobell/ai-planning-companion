@@ -1151,6 +1151,75 @@ describe("captureMessage: confirmed preferences guide later plans (#21)", () => 
     expect((await repos.tasks.get(INTERVIEW_ID))?.deadline).toEqual({ at: "2026-11-28T07:59:00Z", source: "external" });
   });
 
+  it("U3: a removed preference is not used or shown, even when an older message mentions it", async () => {
+    await savePreference("pref-evening", {}, "removed");
+    await repos.messages.save({
+      id: "old-1",
+      userId: ALICE,
+      version: 0,
+      chatDate: "2026-11-23",
+      role: "user",
+      text: "I do interview practice best in the evening.",
+      createdAt: "2026-11-23T18:00:00Z",
+    });
+    const { run, requests } = capture(
+      "Practice a mock interview, 1 hour, due Friday.",
+      extracted({ ...interview, preferenceIndex: 0 }),
+      NO_PHRASING,
+    );
+    await run();
+
+    expect(requests[0]?.prompt).not.toContain("Confirmed preferences");
+    expect(await repos.tasks.get(INTERVIEW_ID)).not.toHaveProperty("preferenceScope");
+    expect(await repos.timeBlocks.list()).toEqual([
+      expect.objectContaining({ start: "2026-11-24T18:00:00Z", end: "2026-11-24T19:00:00Z" }),
+    ]);
+  });
+
+  it("U3: a corrected preference gives way to its replacement", async () => {
+    await repos.preferences.save({
+      id: "pref-evening",
+      userId: ALICE,
+      version: 0,
+      ...evening,
+      status: "corrected",
+      source: "user-stated",
+      supersededBy: "pref-afternoon",
+    });
+    await savePreference("pref-afternoon", {
+      description: "Interview practice in the afternoon",
+      preferredWindow: { start: "13:00", end: "17:00" },
+    });
+    await capture(
+      "Practice a mock interview, 1 hour, due Friday.",
+      extracted({ ...interview, preferenceIndex: 0 }),
+      NO_PHRASING,
+    ).run();
+
+    // Tuesday 13:00 to 14:00 in Los Angeles, not the corrected evening.
+    expect(await repos.timeBlocks.list()).toEqual([
+      expect.objectContaining({ start: "2026-11-24T21:00:00Z", end: "2026-11-24T22:00:00Z" }),
+    ]);
+  });
+
+  it("U3: Another time keeps looking inside the preferred window", async () => {
+    await savePreference("pref-evening", {});
+    await send("msg-1", "Practice a mock interview, 1 hour, due Friday.", [
+      extracted({ ...interview, preferenceIndex: 0 }),
+      NO_PHRASING,
+    ]).result;
+    await send("msg-2", "Another time", [NO_PHRASING], undefined, {
+      blockId: `${INTERVIEW_ID}:block`,
+      start: "2026-11-25T02:00:00Z",
+      reply: "another-time",
+    }).result;
+
+    // Tuesday 19:00 to 20:00, right after the slot the user turned down, still in the evening.
+    expect(await repos.timeBlocks.list()).toEqual([
+      expect.objectContaining({ start: "2026-11-25T03:00:00Z", end: "2026-11-25T04:00:00Z", status: "proposed" }),
+    ]);
+  });
+
   it("U1: a confirmed 'all' preference applies to a task the model linked to none", async () => {
     await savePreference("pref-all", {
       description: "Afternoons for everything",
