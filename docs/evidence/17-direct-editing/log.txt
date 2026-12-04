@@ -274,3 +274,32 @@ $ npx vitest run
       Tests  407 passed (407)
 exit code: 0
 
+=== Cycle 7 security review fix: keep only the latest edit (red) ===
+Time: 2026-12-04 00:02 PST
+Base commit: ef161c9
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ ❯ src/server/editing/apply.test.ts (14 tests | 1 failed) 37ms
+     × keeps only the latest edit, since no other can be undone 6ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  src/server/editing/apply.test.ts > undoLastEdit > keeps only the latest edit, since no other can be undone
+AssertionError: expected [ 'edit-1', 'edit-2', 'edit-3' ] to deeply equal [ 'edit-3' ]
+- Expected
++ Received
+  [
++   "edit-1",
++   "edit-2",
+    "edit-3",
+  ]
+ ❯ src/server/editing/apply.test.ts:234:67
+    232|     await editTaskDetails(context, { taskId: task.id, version: 2, chan…
+    233|     await editBlockTime(context, { blockId: block.id, version: 1, chan…
+    234|     expect((await repos.planEdits.list()).map((edit) => edit.id)).toEq…
+       |                                                                   ^
+    235|   });
+    236|
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+ Test Files  1 failed | 34 passed (35)
+      Tests  1 failed | 407 passed (408)
+exit code: 1
+

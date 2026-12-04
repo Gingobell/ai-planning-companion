@@ -227,6 +227,13 @@ describe("undoLastEdit", () => {
     expect(await repos.tasks.get(task.id)).toMatchObject({ title: "Lab 5 report" });
   });
 
+  it("keeps only the latest edit, since no other can be undone", async () => {
+    await editTaskDetails(context, { taskId: task.id, version: 1, change: { title: "Lab 5 report" } });
+    await editTaskDetails(context, { taskId: task.id, version: 2, change: { title: "Lab 5 final report" } });
+    await editBlockTime(context, { blockId: block.id, version: 1, change: saturdayMorning });
+    expect((await repos.planEdits.list()).map((edit) => edit.id)).toEqual(["edit-3"]);
+  });
+
   it("refuses when the record changed after the edit", async () => {
     await editTaskDetails(context, { taskId: task.id, version: 1, change: { title: "Lab 5 report" } });
     await repos.tasks.save({ ...task, version: 2, title: "Lab 5 report", status: "in-progress" });
