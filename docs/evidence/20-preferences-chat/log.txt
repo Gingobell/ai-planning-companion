@@ -206,3 +206,16 @@ $ npx vitest run
       Tests  460 passed (460)
 exit code: 0
 
+Note for cycle 7 U4: passed on its first run, not a red step, as the plan expected: recommendTimeBlock already keeps a preferred window behind fixed commitments and the deadline (#36 AC5, #14 E4). These tests check it through chat.
+
+Refactor skipped for cycles 1 to 7: no duplication worth removing; the new helpers (describePreference, describeDate, endOfLocalDate) each have one home.
+
+=== Cycle 7 U4 test (passed on its first run) ===
+Time: 2026-12-04 14:16 PST
+Base commit: 0a88646
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  37 passed (37)
+      Tests  462 passed (462)
+exit code: 0
+

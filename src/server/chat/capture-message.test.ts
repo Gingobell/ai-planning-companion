@@ -1220,6 +1220,47 @@ describe("captureMessage: confirmed preferences guide later plans (#21)", () => 
     ]);
   });
 
+  it("U4: a fixed commitment in the evening is never overridden by the preference", async () => {
+    await savePreference("pref-evening", {});
+    await repos.fixedCommitments.save({
+      id: "class",
+      userId: ALICE,
+      version: 0,
+      start: "2026-11-25T02:00:00Z",
+      end: "2026-11-25T03:00:00Z",
+    });
+    await capture(
+      "Practice a mock interview, 1 hour, due Friday.",
+      extracted({ ...interview, preferenceIndex: 0 }),
+      NO_PHRASING,
+    ).run();
+
+    // Tuesday 19:00 to 20:00: still in the evening, after the 18:00 to 19:00 commitment.
+    expect(await repos.timeBlocks.list()).toEqual([
+      expect.objectContaining({ start: "2026-11-25T03:00:00Z", end: "2026-11-25T04:00:00Z" }),
+    ]);
+  });
+
+  it("U4: a deadline before the evening is never overridden by the preference", async () => {
+    await savePreference("pref-evening", {});
+    const { run, requests } = capture(
+      "Practice a mock interview, 1 hour, due today at 5 pm.",
+      extracted({
+        ...interview,
+        deadline: { localDate: "2026-11-24", localTime: "17:00", statedByUser: true },
+        preferenceIndex: 0,
+      }),
+      NO_PHRASING,
+    );
+    await run();
+
+    expect(await repos.timeBlocks.list()).toEqual([
+      expect.objectContaining({ start: "2026-11-24T18:00:00Z", end: "2026-11-24T19:00:00Z" }),
+    ]);
+    expect(replyFacts(requests).blocksProposed[0]).toMatchObject({ preferenceNotMet: "18:00 to 21:00" });
+    expect((await repos.tasks.get(INTERVIEW_ID))?.deadline).toEqual({ at: "2026-11-25T01:00:00Z", source: "external" });
+  });
+
   it("U1: a confirmed 'all' preference applies to a task the model linked to none", async () => {
     await savePreference("pref-all", {
       description: "Afternoons for everything",
