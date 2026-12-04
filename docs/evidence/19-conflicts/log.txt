@@ -135,3 +135,39 @@ $ npx vitest run
       Tests  417 passed (417)
 exit code: 0
 
+=== Cycle 4 E1/E3 red ===
+Time: 2026-12-04 12:58 PST
+Base commit: 1187807
+$ npx vitest run
+       |                                                        ^
+    696|       '"Lab 5 for CS6983" needs 2 hours, but there is no free time in …
+    697|     );
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+ FAIL  src/server/chat/capture-message.test.ts > captureMessage: when the work does not fit before its deadline (#14) > E1, E3: says the deadline has passed, plans nothing and keeps the deadline
+AssertionError: expected 'Saved task "Lab 5 for CS6983", due Tu…' to contain 'The deadline of "Lab 5 for CS6983", T…'
+Expected: "The deadline of "Lab 5 for CS6983", Tue, Nov 24, 8:00 AM, has passed, so I did not plan a block."
+Received: "Saved task "Lab 5 for CS6983", due Tue, Nov 24, 8:00 AM. The deadline of "Lab 5 for CS6983" has passed, so I did not plan a block."
+ ❯ src/server/chat/capture-message.test.ts:709:56
+    707|     const result = await run();
+    708|
+    709|     expect(result.kind === "captured" && result.reply).toContain(
+       |                                                        ^
+    710|       'The deadline of "Lab 5 for CS6983", Tue, Nov 24, 8:00 AM, has p…
+    711|     );
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+ FAIL  src/server/chat/capture-message.test.ts > captureMessage: when the work does not fit before its deadline (#14) > E3: tells the model to offer only the listed alternatives and never to set a deadline
+AssertionError: expected 'You write a planning assistant\'s sho…' to contain 'offer only its alternatives, as the u…'
+Expected: "offer only its alternatives, as the user's choice"
+Received: "You write a planning assistant's short chat reply. Write it in the language of userMessage. Confirm only what saved, deadlinesSet, estimatesSet, workingHoursSet, blocksProposed, blocksBooked, blocksNotBooked and noFit contain, keeping titles, dates, times and durations as given; add no other facts, and never suggest a date or duration that the facts do not give. Present a proposed block as a suggestion the user can accept, and a noFit entry as a conflict to discuss, without changing the deadline. A blocksNotBooked entry means the user accepted that time but it was no longer free: say it was not booked and why, before any new proposal. Then ask each entry of questions in order. deadline: without suggestedTarget, ask when the task is due and offer to suggest a target date; with suggestedTarget, propose that date and ask the user to agree. effort: without suggestedEstimate, ask how long the task will take and offer to estimate it; with suggestedEstimate, give it as your estimate and ask the user to agree. availability: ask when the user usually works, so blocks can be planned, and return up to 3 likely answers in answerOptions, such as 'Weekdays 9:00 to 17:00'. Return each question's wording in questions, one entry per entry of the questions field and nothing else: a proposed block, a booked block or a conflict is said in reply only, never added to questions. No markdown."
+ ❯ src/server/chat/capture-message.test.ts:728:33
+    726|
+    727|   it("E3: tells the model to offer only the listed alternatives and ne…
+    728|     expect(replySystemPrompt()).toContain("offer only its alternatives…
+       |                                 ^
+    729|     expect(replySystemPrompt()).toContain("never suggest or set a dead…
+    730|   });
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+ Test Files  1 failed | 34 passed (35)
+      Tests  4 failed | 417 passed (421)
+exit code: 1
+
