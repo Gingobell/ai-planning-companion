@@ -223,3 +223,9 @@ $ npx vitest run
       Tests  402 passed (402)
 exit code: 0
 
+=== Commits for #16 (red, then green; each green entry's base commit is its red commit) ===
+Cycle 1 E3/E4 editBlock: red 9ffae7e, green 3ea267f. The "unchanged" case passed on the stub, as a guard.
+Cycle 2 E3 editTask: red 340f787, green 1609c0e. The "no change" case passed on the stub, as a guard. Refactor 1a8cad2 (test helper only).
+Cycle 3 E2/E5 undoEdit: red d406e69, green 5f6f351. "Nothing to undo" passed on the stub, as a guard.
+Cycle 4 E1/E5 apply layer on the in-memory store: red 837c843, green 2256cb7. Refactor c9a3e62 (shared input checks with chat).
+Cycle 5 action inputs: red a1c4aaa, green 0084134. The three refusal cases passed on the stub, as guards.
