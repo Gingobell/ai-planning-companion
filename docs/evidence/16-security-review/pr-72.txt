@@ -1,0 +1,44 @@
+Second real run of the security-reviewer sub-agent (#41, course security gate 3)
+
+Date: 2026-12-02
+Target: PR #72, feat: propose a time block the user can accept in one step (#13), branch feat/time-block-proposal
+at 184e205
+How: the agent definition was still on the #77 branch, so a Claude Code sub-agent was given its instructions and
+the Definition of Done from that branch, with the same read-only limits. It used gh pr diff, gh pr view, git
+diff, npm audit --json and file reads only (11 tool uses, about 90 seconds). The report below is condensed from
+its output; the finding and the checked areas are unchanged.
+
+== Report ==
+
+PR #72 (feat/time-block-proposal, head 184e205). Verdict: findings: 1
+
+[low] A03: src/server/chat/actions.ts:101-115 (reaching src/server/chat/capture-message.ts:229): answerBlock
+checked only reply at runtime; blockId, start and label from the client were not type-checked or parsed with
+zod (Definition of Done item 7). Exploit: a signed-in user calls the server action directly with label: 1 or
+blockId: {}; the server throws on trim() or on the Postgres parameter type and returns an unhandled 500. Queries
+are parameterized and scoped to the user, so no other account's data can be read or changed. Fix: parse the
+whole input with a small zod schema (strings with limits, messageId as a UUID, reply as an enum) and return the
+existing "Something went wrong" error when it fails.
+
+Checked with no findings: A01 (another user's block id finds nothing through the scoped repositories and ends
+as question-closed; questionId is compared only against the user's own open questions; Accept saves with a
+version check, so a double press conflicts instead of booking twice), A09 (validation failures log only zod
+paths and codes, the reply fallback logs only counts), A03/A04 model output (minutes pass zod and
+isValidMinutes; an assistant estimate is saved only after the user agrees; working-hour windows pass zod and
+isValidWindow and need statedByUser; answerOptions are limited to 3 of up to 60 characters; no block without a
+deadline; Accept rechecks the slot with checkProposedBlock), A08 (migration 0004 adds two nullable columns
+without defaults, safe on tables with rows), XSS (no dangerouslySetInnerHTML; model text is escaped by React),
+A02/A05/A06 (no secrets, no NEXT_PUBLIC_ variables, no changes to .claude/, .github/, .mcp.json or
+package.json; npm audit 0 vulnerabilities), A07 (every new action goes through the session check), A10 (no
+server-side fetches).
+
+Not checked: Vercel and Neon environment settings; code this PR does not change (for example, no length limit on
+items[].title in captureExtractionSchema, which predates #72); prompt injection with the real Gemini model,
+beyond confirming that model output is validated and can only affect the user's own records.
+
+== What happened next ==
+
+The finding was confirmed by reading the code. sendMessage and answerQuestion in the same file (from #10 and
+#11) had the same gap, so all three actions were fixed together in PR #72 with TDD: red 3b7f198, green 006f2e6.
+src/server/chat/action-input.ts parses every argument with zod before captureMessage runs (Definition of Done
+item 11).
