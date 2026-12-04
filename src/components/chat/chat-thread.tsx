@@ -1,7 +1,7 @@
 import { Temporal } from "temporal-polyfill";
 import { RouteMark } from "@/components/app-shell/route-mark";
-import { QuestionAnswers, type AskedQuestion } from "@/components/chat/question-answers";
-import { describeDeadline } from "@/server/chat/capture-message";
+import { QuestionAnswers, type AskedQuestion, type ProposedBlock } from "@/components/chat/question-answers";
+import { describeBlock, describeDeadline, describeMinutes } from "@/server/chat/capture-message";
 import { getCurrentUser } from "@/server/session";
 
 // Today's conversation in the user's time zone (one chat per local day, PRD Section 6).
@@ -14,19 +14,41 @@ export async function ChatThread() {
   const today = Temporal.Now.zonedDateTimeISO(timeZone).toPlainDate().toString();
   const messages = await current.repos.messages.listByChatDate(today);
 
-  // Answers show only under the latest reply, for the questions it asked that are still open.
+  // Answers show only under the latest reply: the questions it asked that are still open, and every time
+  // block still waiting for Accept.
   const latest = messages.at(-1);
   const asked: AskedQuestion[] = [];
+  const blocks: ProposedBlock[] = [];
   if (latest?.role === "assistant") {
-    const [questions, tasks] = await Promise.all([current.repos.openQuestions.list(), current.repos.tasks.list()]);
+    const [questions, tasks, timeBlocks] = await Promise.all([
+      current.repos.openQuestions.list(),
+      current.repos.tasks.list(),
+      current.repos.timeBlocks.list(),
+    ]);
+    const titleOf = (taskId: string | undefined) => tasks.find((task) => task.id === taskId)?.title ?? "";
     for (const question of questions) {
       if (question.status !== "open" || question.askedIn !== latest.id) continue;
+      const proposed =
+        question.proposedDeadline !== undefined
+          ? describeDeadline(question.proposedDeadline, timeZone)
+          : question.proposedMinutes !== undefined
+            ? describeMinutes(question.proposedMinutes)
+            : undefined;
       asked.push({
         id: question.id,
-        taskTitle: tasks.find((task) => task.id === question.taskId)?.title ?? "",
-        ...(question.proposedDeadline === undefined
-          ? {}
-          : { proposed: describeDeadline(question.proposedDeadline, timeZone) }),
+        topic: question.topic,
+        taskTitle: titleOf(question.taskId),
+        ...(proposed === undefined ? {} : { proposed }),
+        ...(question.answerOptions === undefined ? {} : { options: question.answerOptions }),
+      });
+    }
+    for (const block of timeBlocks) {
+      if (block.status !== "proposed") continue;
+      blocks.push({
+        id: block.id,
+        start: block.start,
+        taskTitle: titleOf(block.taskId),
+        when: describeBlock(block, timeZone),
       });
     }
   }
@@ -55,9 +77,9 @@ export async function ChatThread() {
           </li>
         ),
       )}
-      {asked.length > 0 && (
+      {(asked.length > 0 || blocks.length > 0) && (
         <li>
-          <QuestionAnswers questions={asked} />
+          <QuestionAnswers questions={asked} blocks={blocks} />
         </li>
       )}
     </ol>

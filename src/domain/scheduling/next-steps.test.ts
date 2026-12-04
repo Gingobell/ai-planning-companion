@@ -1,0 +1,166 @@
+import { describe, expect, it } from "vitest";
+import { checkProposedBlock, nextSchedulingSteps, type NextSchedulingStepsInput } from "@/domain/scheduling/next-steps";
+import type { OpenQuestion, Task, TimeBlock, User } from "@/domain/records";
+
+// Monday, November 30, 2026, 9:00 in Los Angeles (17:00 UTC).
+const NOW = "2026-11-30T17:00:00Z";
+const morning = [{ start: "09:00", end: "12:00" }];
+const user = (
+  availability: User["availability"] = { 1: morning, 2: morning, 3: morning, 4: morning, 5: morning },
+): User => ({
+  id: "alice",
+  version: 1,
+  timeZone: "America/Los_Angeles",
+  availability,
+  checkInTimes: [],
+});
+
+const task = (id: string, extra: Partial<Task> = {}): Task => ({
+  id,
+  userId: "alice",
+  version: 1,
+  title: `Task ${id}`,
+  category: "School",
+  priority: "medium",
+  status: "not-started",
+  remindersEnabled: false,
+  acceptance: "accepted",
+  deadline: { at: "2026-12-05T07:59:00Z", source: "external" },
+  estimatedMinutes: 60,
+  estimateSource: "user",
+  ...extra,
+});
+
+const proposed = (taskId: string, start: string, end: string, status: TimeBlock["status"] = "proposed"): TimeBlock => ({
+  id: `${taskId}:block`,
+  userId: "alice",
+  version: 0,
+  taskId,
+  start,
+  end,
+  status,
+});
+
+const input = (extra: Partial<NextSchedulingStepsInput>): NextSchedulingStepsInput => ({
+  tasks: [task("t1")],
+  user: user(),
+  blocks: [],
+  commitments: [],
+  questions: [],
+  now: NOW,
+  limit: 2,
+  ...extra,
+});
+
+const openQuestion = (id: string, topic: OpenQuestion["topic"], taskId: string): OpenQuestion => ({
+  id,
+  userId: "alice",
+  version: 1,
+  taskId,
+  topic,
+  question: "?",
+  status: "open",
+});
+
+describe("nextSchedulingSteps: what to ask or propose once a task has a deadline (T3 to T5)", () => {
+  it("never schedules a task without a deadline, a finished task, or a task that already has a block", () => {
+    const tasks = [
+      task("no-deadline", { deadline: undefined }),
+      task("done", { status: "completed" }),
+      task("canceled", { status: "canceled" }),
+      task("has-block"),
+    ];
+    const blocks = [proposed("has-block", "2026-12-01T17:00:00Z", "2026-12-01T18:00:00Z", "accepted")];
+    expect(nextSchedulingSteps(input({ tasks, blocks }))).toEqual([]);
+  });
+
+  it("asks how long a task takes when it has no estimate, unless that question is already open", () => {
+    const tasks = [
+      task("t1", { estimatedMinutes: undefined, estimateSource: undefined }),
+      task("t2", { estimatedMinutes: undefined }),
+    ];
+    const questions = [openQuestion("t2:effort", "effort", "t2")];
+    expect(nextSchedulingSteps(input({ tasks, questions }))).toEqual([{ kind: "ask-effort", task: tasks[0] }]);
+  });
+
+  it("asks once when the user usually works if no availability is saved", () => {
+    const tasks = [task("t1"), task("t2")];
+    expect(nextSchedulingSteps(input({ tasks, user: user({}) }))).toEqual([
+      { kind: "ask-availability", task: tasks[0] },
+    ]);
+    const asked = [openQuestion("t1:availability", "availability", "t1")];
+    expect(nextSchedulingSteps(input({ tasks, user: user({}), questions: asked }))).toEqual([]);
+  });
+
+  it("proposes the earliest free block around fixed commitments and existing blocks", () => {
+    const commitments = [
+      { id: "c1", userId: "alice", version: 1, start: "2026-11-30T17:00:00Z", end: "2026-11-30T17:30:00Z" },
+    ];
+    const blocks = [proposed("other", "2026-11-30T17:30:00Z", "2026-11-30T18:00:00Z", "accepted")];
+    expect(nextSchedulingSteps(input({ commitments, blocks }))).toEqual([
+      { kind: "propose", task: task("t1"), block: proposed("t1", "2026-11-30T18:00:00Z", "2026-11-30T19:00:00Z") },
+    ]);
+  });
+
+  it("does not double-book two tasks proposed in the same reply", () => {
+    const steps = nextSchedulingSteps(input({ tasks: [task("t1"), task("t2")] }));
+    expect(steps.map((step) => (step.kind === "propose" ? [step.block.start, step.block.end] : step.kind))).toEqual([
+      ["2026-11-30T17:00:00Z", "2026-11-30T18:00:00Z"],
+      ["2026-11-30T18:00:00Z", "2026-11-30T19:00:00Z"],
+    ]);
+  });
+
+  it("proposes the next free slot after one the user turned down", () => {
+    const steps = nextSchedulingSteps(
+      input({ rejected: [{ start: "2026-11-30T17:00:00Z", end: "2026-11-30T18:00:00Z" }] }),
+    );
+    expect(steps).toEqual([
+      { kind: "propose", task: task("t1"), block: proposed("t1", "2026-11-30T18:00:00Z", "2026-11-30T19:00:00Z") },
+    ]);
+  });
+
+  it("says when nothing fits before the deadline, and proposes nothing", () => {
+    const tight = task("t1", { deadline: { at: "2026-11-30T18:30:00Z", source: "external" }, estimatedMinutes: 120 });
+    expect(nextSchedulingSteps(input({ tasks: [tight] }))).toEqual([
+      { kind: "no-fit", task: tight, reason: "no-free-slot" },
+    ]);
+  });
+
+  it("adds at most the questions and proposals the reply still has room for", () => {
+    const tasks = [task("t1"), task("t2"), task("t3")];
+    expect(nextSchedulingSteps(input({ tasks, limit: 1 })).map((step) => step.task.id)).toEqual(["t1"]);
+    expect(nextSchedulingSteps(input({ tasks, limit: 0 }))).toEqual([]);
+  });
+});
+
+describe("checkProposedBlock: Accept books a proposal only if its time is still free", () => {
+  // Tuesday, December 1, 9:00 to 10:00 in Los Angeles.
+  const block = proposed("t1", "2026-12-01T17:00:00Z", "2026-12-01T18:00:00Z");
+  const commitment = (start: string, end: string) => ({ id: "c1", userId: "alice", version: 0, start, end });
+  const check = (extra: Partial<Parameters<typeof checkProposedBlock>[0]> = {}) =>
+    checkProposedBlock({ block, blocks: [block], commitments: [], now: NOW, ...extra });
+
+  it("is free when it has not started and nothing else takes its time, itself included", () => {
+    expect(check()).toEqual({ kind: "free" });
+  });
+
+  it("is taken once its start has passed", () => {
+    expect(check({ now: "2026-12-01T17:00:01Z" })).toEqual({ kind: "taken", reason: "started" });
+  });
+
+  it("is taken when a fixed commitment added since overlaps it", () => {
+    const lecture = commitment("2026-12-01T17:30:00Z", "2026-12-01T19:00:00Z");
+    expect(check({ commitments: [lecture] })).toEqual({ kind: "taken", reason: "overlaps" });
+  });
+
+  it("is taken when another block overlaps it", () => {
+    const other = proposed("t2", "2026-12-01T16:30:00Z", "2026-12-01T17:30:00Z", "accepted");
+    expect(check({ blocks: [block, other] })).toEqual({ kind: "taken", reason: "overlaps" });
+  });
+
+  it("is free when another commitment only touches its edges", () => {
+    const before = commitment("2026-12-01T16:00:00Z", "2026-12-01T17:00:00Z");
+    const after = { ...commitment("2026-12-01T18:00:00Z", "2026-12-01T19:00:00Z"), id: "c2" };
+    expect(check({ commitments: [before, after] })).toEqual({ kind: "free" });
+  });
+});

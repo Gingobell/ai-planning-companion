@@ -1,21 +1,46 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { answerQuestion, sendMessage, type SendMessageResult } from "@/server/chat/actions";
+import { answerBlock, answerQuestion, sendMessage, type SendMessageResult } from "@/server/chat/actions";
 
 export interface AskedQuestion {
   id: string;
+  topic: "deadline" | "effort" | "availability";
   taskTitle: string;
-  // The suggested target date as the user reads it; present when the question waits for Accept.
+  // A suggestion waiting for Accept, as the user reads it: a target date or an effort estimate.
   proposed?: string;
+  // Likely answers the assistant offered (working hours).
+  options?: string[];
+}
+
+// A time block the assistant proposed; `start` identifies the slot the user is deciding on.
+export interface ProposedBlock {
+  id: string;
+  start: string;
+  taskTitle: string;
+  when: string;
 }
 
 const focusComposer = () => document.getElementById("composer")?.focus();
 
-// Answers under the reply that asked (DESIGN.md section 10): a suggested target date is a decision card
-// with Accept and Another time; other questions list likely answers, numbered, ending with
-// "Type my own answer". Typing in the composer always works too.
-export function QuestionAnswers({ questions }: { questions: AskedQuestion[] }) {
+const PRIMARY =
+  "inline-flex h-control-md items-center justify-center self-center rounded-md bg-accent px-pad-md text-control leading-none font-semibold text-on-accent shadow-raised active:translate-y-px active:shadow-inset disabled:opacity-60";
+const SECONDARY =
+  "inline-flex h-control-md items-center justify-center self-center rounded-md bg-surface px-pad-md text-control leading-none font-semibold text-ink-2 shadow-raised active:translate-y-px active:shadow-inset disabled:opacity-60";
+
+interface Decision {
+  key: string;
+  label: "Suggestion" | "Estimate";
+  heading: string;
+  value: string;
+  accept: (messageId: string) => Promise<SendMessageResult>;
+  another: (messageId: string) => Promise<SendMessageResult>;
+}
+
+// Answers under the reply that asked (DESIGN.md section 10). Proposals that change the plan are decision
+// cards with Accept and Another time: a target date, an effort estimate (labeled Estimate) and a time block.
+// Other questions list likely answers, numbered, ending with "Type my own answer". Typing always works too.
+export function QuestionAnswers({ questions, blocks = [] }: { questions: AskedQuestion[]; blocks?: ProposedBlock[] }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   // One message id per answer, kept until it succeeds, so a retry saves nothing twice (PRD Section 7).
@@ -36,16 +61,73 @@ export function QuestionAnswers({ questions }: { questions: AskedQuestion[] }) {
     });
   }
 
-  const decisions = questions.filter((question) => question.proposed !== undefined);
+  const questionDecision = (question: AskedQuestion & { proposed: string }): Decision => ({
+    key: question.id,
+    label: question.topic === "effort" ? "Estimate" : "Suggestion",
+    heading:
+      question.topic === "effort"
+        ? `Time needed for “${question.taskTitle}”`
+        : `Target date for “${question.taskTitle}”`,
+    value: question.proposed,
+    accept: (messageId) =>
+      answerQuestion({ label: `Accept ${question.proposed}`, messageId, questionId: question.id, reply: "agrees" }),
+    another: (messageId) =>
+      answerQuestion({ label: "Another time", messageId, questionId: question.id, reply: "declines" }),
+  });
+  const decisions: Decision[] = [
+    ...questions.flatMap((question) =>
+      question.proposed === undefined ? [] : [questionDecision({ ...question, proposed: question.proposed })],
+    ),
+    ...blocks.map((block): Decision => ({
+      key: block.id,
+      label: "Suggestion",
+      heading: `Time block for “${block.taskTitle}”`,
+      value: block.when,
+      accept: (messageId) =>
+        answerBlock({
+          label: `Accept ${block.when}`,
+          messageId,
+          blockId: block.id,
+          start: block.start,
+          reply: "accept",
+        }),
+      another: (messageId) =>
+        answerBlock({ label: "Another time", messageId, blockId: block.id, start: block.start, reply: "another-time" }),
+    })),
+  ];
+
+  const say = (key: string, text: string) => () => run(key, (messageId) => sendMessage({ text, messageId }));
   const openEnded = questions.filter((question) => question.proposed === undefined);
   const options = [
-    ...openEnded.map((question) => ({
-      label: `"${question.taskTitle}" has no fixed date, suggest a target`,
-      pick: () =>
-        run(`${question.id}:no-deadline`, (messageId) =>
-          sendMessage({ text: `"${question.taskTitle}" has no fixed date. Please suggest a target.`, messageId }),
-        ),
-    })),
+    ...openEnded.flatMap((question) => {
+      switch (question.topic) {
+        case "deadline":
+          return [
+            {
+              label: `"${question.taskTitle}" has no fixed date, suggest a target`,
+              pick: say(
+                `${question.id}:no-deadline`,
+                `"${question.taskTitle}" has no fixed date. Please suggest a target.`,
+              ),
+            },
+          ];
+        case "effort":
+          return [
+            {
+              label: `Not sure how long "${question.taskTitle}" takes, estimate it`,
+              pick: say(
+                `${question.id}:not-sure`,
+                `I am not sure how long "${question.taskTitle}" takes. Please estimate it.`,
+              ),
+            },
+          ];
+        case "availability":
+          return (question.options ?? []).map((option) => ({
+            label: option,
+            pick: say(`${question.id}:${option}`, option),
+          }));
+      }
+    }),
     ...(openEnded.length === 0 ? [] : [{ label: "Type my own answer", pick: focusComposer }]),
   ];
 
@@ -70,46 +152,37 @@ export function QuestionAnswers({ questions }: { questions: AskedQuestion[] }) {
 
   return (
     <div className="flex flex-col gap-s3 pl-[calc(var(--h-sm)+var(--s3))]">
-      {decisions.map((question) => (
+      {decisions.map((decision) => (
         <section
-          key={question.id}
-          aria-label={`Suggested target date for ${question.taskTitle}`}
+          key={decision.key}
+          aria-label={decision.heading}
           className="flex flex-col gap-s3 rounded-lg border border-accent-line bg-surface p-s4"
         >
           <div className="flex flex-wrap items-center gap-s2">
-            <span className="inline-flex h-control-xs items-center self-center rounded-pill bg-blue-soft px-pad-xs text-xs leading-none font-semibold text-blue">
-              Suggestion
+            <span
+              className={`inline-flex h-control-xs items-center self-center rounded-pill px-pad-xs text-xs leading-none font-semibold ${
+                decision.label === "Estimate" ? "bg-amber-soft text-amber" : "bg-blue-soft text-blue"
+              }`}
+            >
+              {decision.label}
             </span>
-            <span className="min-w-0 text-sm break-words text-muted">Target date for “{question.taskTitle}”</span>
+            <span className="min-w-0 text-sm break-words text-muted">{decision.heading}</span>
           </div>
-          <p className="text-xl font-medium tabular-nums text-ink">{question.proposed}</p>
+          <p className="text-xl font-medium tabular-nums text-ink">{decision.value}</p>
           <div className="flex flex-wrap items-center gap-s2">
             <button
               type="button"
               disabled={pending}
-              onClick={() =>
-                run(`${question.id}:agrees`, (messageId) =>
-                  answerQuestion({
-                    label: `Accept ${question.proposed}`,
-                    messageId,
-                    questionId: question.id,
-                    reply: "agrees",
-                  }),
-                )
-              }
-              className="inline-flex h-control-md items-center justify-center self-center rounded-md bg-accent px-pad-md text-control leading-none font-semibold text-on-accent shadow-raised active:translate-y-px active:shadow-inset disabled:opacity-60"
+              onClick={() => run(`${decision.key}:accept`, decision.accept)}
+              className={PRIMARY}
             >
               Accept
             </button>
             <button
               type="button"
               disabled={pending}
-              onClick={() =>
-                run(`${question.id}:declines`, (messageId) =>
-                  answerQuestion({ label: "Another time", messageId, questionId: question.id, reply: "declines" }),
-                )
-              }
-              className="inline-flex h-control-md items-center justify-center self-center rounded-md bg-surface px-pad-md text-control leading-none font-semibold text-ink-2 shadow-raised active:translate-y-px active:shadow-inset disabled:opacity-60"
+              onClick={() => run(`${decision.key}:another`, decision.another)}
+              className={SECONDARY}
             >
               Another time
             </button>

@@ -30,6 +30,13 @@ export const captureExtractionSchema = z.object({
           })
           .optional()
           .describe("Only when the message names a due date"),
+        estimate: z
+          .object({
+            minutes: z.number().int().min(1).describe("How long the task takes, in minutes"),
+            statedByUser: z.boolean().describe("True only if the user said how long it takes; false for any guess"),
+          })
+          .optional()
+          .describe("Tasks only, and only when the message says how long the task takes"),
       }),
     )
     .describe("Every new goal or task the message mentions; empty if none"),
@@ -38,10 +45,13 @@ export const captureExtractionSchema = z.object({
       z.object({
         questionIndex: z.number().int().min(0).describe("Number of the open question this answers"),
         reply: z
-          .enum(["gave-date", "no-deadline", "agrees", "declines"])
+          .enum(["gave-date", "no-deadline", "gave-duration", "not-sure", "gave-hours", "agrees", "declines"])
           .describe(
-            "gave-date: the user named a date; no-deadline: there is no fixed date or the user is unsure; " +
-              "agrees: the user accepts the suggested target date; declines: the user rejects it",
+            "Deadline questions: gave-date when the user named a date; no-deadline when there is no fixed date or " +
+              "the user is unsure. Effort questions: gave-duration when the user said how long it takes; " +
+              "not-sure when they do not know. Working-hours questions: gave-hours when the user said when they " +
+              "work; not-sure when they do not know. agrees or declines: the user accepts or rejects the " +
+              "suggested target date or estimate",
           ),
         date: localDateTime.optional().describe("gave-date only: the date the user named"),
         dateKind: z
@@ -50,15 +60,40 @@ export const captureExtractionSchema = z.object({
           .describe("gave-date only: external when the work is due then; target when the user picked the date"),
         statedByUser: z
           .boolean()
-          .optional()
-          .describe("gave-date only: true only if the user named this date; false for vague answers or any guess"),
+          .describe(
+            "Always set. true when the user gave the date, duration or working hours in this message, including by " +
+              "picking one of the offered answers; false for vague answers, guesses and agrees, declines or not-sure",
+          ),
         suggestedTarget: localDateTime
           .optional()
           .describe("no-deadline only: a realistic target date after the current date that you suggest"),
+        minutes: z.number().int().min(1).optional().describe("gave-duration only: how long the user said, in minutes"),
+        suggestedMinutes: z
+          .number()
+          .int()
+          .min(1)
+          .optional()
+          .describe("not-sure on an effort question only: your realistic estimate in minutes"),
+        windows: z
+          .array(
+            z.object({
+              days: z.array(z.number().int().min(1).max(7)).describe("ISO weekdays, 1 is Monday and 7 is Sunday"),
+              start: z
+                .string()
+                .regex(/^\d{2}:\d{2}$/)
+                .describe("Local start time, HH:MM"),
+              end: z
+                .string()
+                .regex(/^\d{2}:\d{2}$/)
+                .describe("Local end time, HH:MM, after start"),
+            }),
+          )
+          .optional()
+          .describe("Required for gave-hours: every window of hours the user said they usually work"),
       }),
     )
     .optional()
-    .describe("Only the open deadline questions this message clearly replies to; empty if it only mentions new items"),
+    .describe("Only the open questions this message clearly replies to; empty if it only mentions new items"),
 });
 
 export type CaptureExtractionOutput = z.infer<typeof captureExtractionSchema>;
@@ -70,33 +105,51 @@ export function captureSystemPrompt(): string {
     "A goal is a desired outcome (land an internship); a task is one concrete action (submit lab 5).",
     "Never invent a deadline. Include one only when the message names a date or day; resolve relative",
     "days such as 'Thursday' against the current local date given in the prompt, and set statedByUser",
-    "to true only when the user said it. Keep titles in the user's language.",
-    "If the prompt lists open deadline questions, add an answer only for a question the message clearly",
-    "replies to: it names a date for that task, says that task has no fixed date or the user is unsure, or",
-    "accepts or rejects its suggested target. A message that only mentions new goals or tasks answers no",
-    "question, even while questions are open; never treat silence about a question as 'no fixed date'.",
-    "An answer is not a new task. When the user says there is no fixed date or is unsure, suggest a",
-    "realistic target date.",
+    "to true only when the user said it. Keep titles in the user's language. Include an estimate only when",
+    "the user says how long a task takes.",
+    "If the prompt lists open questions, add an answer only for a question the message clearly replies to:",
+    "it names a date, a duration or working hours for that question, says there is no fixed date or the user",
+    "is unsure, or accepts or rejects the suggested target or estimate. A message that only mentions new goals",
+    "or tasks answers no question, even while questions are open; never treat silence about a question as an",
+    "answer. A date, duration or working hours the message gives for a goal or task in items belong to that item",
+    "only, never also to an open question about another task, even when the titles are similar. An answer is",
+    "not a new task. When the user has no fixed date, suggest a realistic target date;",
+    "when the user does not know how long a task takes, suggest a realistic estimate in minutes.",
   ].join(" ");
 }
 
-// An open deadline question as the model sees it: the task's title and any target date already suggested.
-export interface OpenDeadlineQuestionPrompt {
+// An open question as the model sees it: its topic, the task's title and any suggestion awaiting agreement.
+export interface OpenQuestionPrompt {
+  topic: "deadline" | "effort" | "availability";
   taskTitle: string;
   suggestedTarget?: string;
+  suggestedMinutes?: number;
+}
+
+function questionLine(question: OpenQuestionPrompt): string {
+  switch (question.topic) {
+    case "deadline":
+      return (
+        `When is "${question.taskTitle}" due?` +
+        (question.suggestedTarget === undefined ? "" : ` Suggested target: ${question.suggestedTarget}.`)
+      );
+    case "effort":
+      return (
+        `How long will "${question.taskTitle}" take?` +
+        (question.suggestedMinutes === undefined ? "" : ` Suggested estimate: ${question.suggestedMinutes} minutes.`)
+      );
+    case "availability":
+      return `When does the user usually work (asked to schedule "${question.taskTitle}")?`;
+  }
 }
 
 export function capturePrompt(
   text: string,
   localNow: string,
   timeZone: string,
-  openQuestions: OpenDeadlineQuestionPrompt[] = [],
+  openQuestions: OpenQuestionPrompt[] = [],
 ): string {
-  const questions = openQuestions.map(
-    (question, index) =>
-      `${index}. When is "${question.taskTitle}" due?` +
-      (question.suggestedTarget === undefined ? "" : ` Suggested target: ${question.suggestedTarget}.`),
-  );
-  const listed = questions.length === 0 ? "" : `\nOpen deadline questions:\n${questions.join("\n")}`;
+  const questions = openQuestions.map((question, index) => `${index}. ${questionLine(question)}`);
+  const listed = questions.length === 0 ? "" : `\nOpen questions:\n${questions.join("\n")}`;
   return `Current local date and time: ${localNow} (${timeZone}).${listed}\nMessage: ${text}`;
 }

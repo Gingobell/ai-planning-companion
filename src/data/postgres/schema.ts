@@ -160,6 +160,8 @@ export const openQuestions = pgTable(
     question: text("question").notNull(),
     status: text("status").$type<"open" | "answered">().notNull(),
     proposedDeadline: instant("proposed_deadline"),
+    proposedMinutes: integer("proposed_minutes"),
+    answerOptions: jsonb("answer_options").$type<string[]>(),
     askedIn: text("asked_in"),
   },
   (t) => [index("open_questions_user_idx").on(t.userId)],
