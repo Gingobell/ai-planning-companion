@@ -124,7 +124,8 @@ export function TaskReminders({ tasks }: { tasks: TaskReminderRow[] }) {
           <ActionButton
             variant={task.enabled ? "primary" : "neutral"}
             action={() => setTaskRemindersAction(task.id, !task.enabled)}
-            label={`${task.enabled ? "Stop reminding me about" : "Remind me about"} ${task.title}`}
+            label={`Reminders for ${task.title}`}
+            pressed={task.enabled}
           >
             {task.enabled ? "Reminders on" : "Reminders off"}
           </ActionButton>
