@@ -679,10 +679,10 @@ describe("captureMessage: when the work does not fit before its deadline (#14)",
       {
         task: "Lab 5 for CS6983",
         due: "Tue, Nov 24, 11:59 PM",
-        reason: "no free time before the deadline",
+        reason: "not enough free time before the deadline",
         needed: "2 hours",
         longestFree: "15 minutes",
-        alternatives: ["more working hours", "a new date you set"],
+        alternatives: ["add working hours", "set a new date yourself"],
       },
     ]);
     expect(await repos.timeBlocks.list()).toEqual([]);
@@ -718,7 +718,7 @@ describe("captureMessage: when the work does not fit before its deadline (#14)",
         task: "Lab 5 for CS6983",
         due: "Tue, Nov 24, 8:00 AM",
         reason: "deadline passed",
-        alternatives: ["a new date you set", "cancel the task"],
+        alternatives: ["set a new date yourself", "cancel the task"],
       },
     ]);
     expect(await repos.timeBlocks.list()).toEqual([]);
@@ -831,6 +831,6 @@ describe("templateReply: a preferred time that cannot be met is said, not ignore
   });
 
   it("tells the model to say an unmet preference before the suggestion", () => {
-    expect(replySystemPrompt()).toContain("preferenceNotMet");
+    expect(replySystemPrompt()).toContain("Only for a blocksProposed entry that has preferenceNotMet");
   });
 });
