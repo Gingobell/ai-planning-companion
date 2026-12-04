@@ -1,0 +1,41 @@
+name: AI review
+
+# One automated C.L.E.A.R. review per pull request (#26), when it opens or leaves draft. Re-run the job from the
+# Actions page for a fresh review after larger changes. Fork pull requests get no secrets, so this needs a branch
+# in this repository.
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+env:
+  CLAUDE_CODE_VERSION: 2.1.337
+  AI_REVIEW_MODEL: claude-sonnet-5-5
+  AI_REVIEW_MAX_DIFF_BYTES: 150000
+
+jobs:
+  review:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: ai-review-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Claude Code
+        run: npm install --global "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
+      - name: Review with claude -p
+        run: .github/scripts/ai-review.sh "$PR_NUMBER"
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+          # Either one is enough; the API key wins when both are set (see the script).
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
