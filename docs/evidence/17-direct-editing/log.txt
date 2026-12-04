@@ -43,3 +43,39 @@ $ npx vitest run
       Tests  363 passed (363)
 exit code: 0
 
+=== Cycle 2 E3 editTask red (the no-change case passes on the stub, noted as a guard) ===
+Time: 2026-12-03 23:37 PST
+Base commit: 3ea267f
+$ npx vitest run
+  }
+ ❯ src/domain/editing/edit-task.test.ts:128:49
+    126|
+    127|   it("refuses to remove the deadline while the task has blocks", () =>…
+    128|     expect(editTask(input({ deadline: null }))).toEqual(conflict("bloc…
+       |                                                 ^
+    129|   });
+    130|
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/12]⎯
+ FAIL  src/domain/editing/edit-task.test.ts > editTask: one direct edit of a task > refuses a goal that does not exist
+AssertionError: expected { kind: 'unchanged' } to deeply equal { kind: 'conflict', …(1) }
+- Expected
++ Received
+  {
+-   "conflict": {
+-     "reason": "unknown-goal",
+-   },
+-   "kind": "conflict",
++   "kind": "unchanged",
+  }
+ ❯ src/domain/editing/edit-task.test.ts:132:65
+    130|
+    131|   it("refuses a goal that does not exist", () => {
+    132|     expect(editTask(input({ goalId: "goal-of-someone-else" }))).toEqua…
+       |                                                                 ^
+    133|   });
+    134| });
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/12]⎯
+ Test Files  1 failed | 31 passed (32)
+      Tests  12 failed | 364 passed (376)
+exit code: 1
+
