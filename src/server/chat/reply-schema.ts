@@ -34,6 +34,10 @@ export interface ReplyFacts {
   workingHoursSet?: string;
   // Preferences the user stated and that were saved, such as "Interview practice in the evening, 18:00 to 21:00".
   preferencesSaved?: string[];
+  // Conditions the user said are only for now, and the last day they last, such as "Tue, Nov 24".
+  contextsSaved?: { condition: string; through: string }[];
+  // Proposals the user confirmed that were not saved, because they corrected or removed the same preference before.
+  preferencesNotSaved?: string[];
   // Proposed blocks wait for Accept; booked blocks were just accepted.
   // shorterSession: the whole task does not fit, so this is the longest free stretch (explained in noFit).
   // preferenceNotMet: the user's preferred hours, such as "18:00 to 21:00", when nothing in them fits.
@@ -83,6 +87,8 @@ export function replySystemPrompt(): string {
     "can be planned, and return up to 3 likely answers in answerOptions, such as 'Weekdays 9:00 to 17:00'.",
     "condition: ask whether the condition is only for today or keeps happening, and say that if it keeps happening",
     "you can plan by its proposal from now on; change nothing yet. Say each preferencesSaved entry is remembered.",
+    "For each contextsSaved entry, say it is noted only through that day and future plans stay as they are. For each",
+    "preferencesNotSaved entry, say it was not saved because the user removed or corrected it before.",
     "Return each question's wording in questions, one entry per entry of the questions field and nothing else:",
     "a proposed block, a booked block or a conflict is said in reply only, never added to questions. No markdown.",
   ].join(" ");

@@ -24,10 +24,20 @@ export interface ConditionQuestionContext {
 
 const isAfter = (a: string, b: string) => Temporal.Instant.compare(a, b) > 0;
 
-// The start of the next local day, the exclusive end of "today" for a temporary context (activeContexts).
+// The start of the day after a local date, the exclusive end of a temporary context that lasts through that
+// date (activeContexts), or undefined for a date that does not exist.
+export function endOfLocalDate(localDate: string, timeZone: string): string | undefined {
+  try {
+    const date = Temporal.PlainDate.from(localDate, { overflow: "reject" });
+    return date.add({ days: 1 }).toZonedDateTime({ timeZone }).toInstant().toString();
+  } catch {
+    return undefined;
+  }
+}
+
 function endOfLocalDay(now: string, timeZone: string): string {
-  const today = Temporal.Instant.from(now).toZonedDateTimeISO(timeZone).toPlainDate();
-  return today.add({ days: 1 }).toZonedDateTime({ timeZone }).toInstant().toString();
+  const today = Temporal.Instant.from(now).toZonedDateTimeISO(timeZone).toPlainDate().toString();
+  return endOfLocalDate(today, timeZone) ?? now;
 }
 
 // An end the user named counts only when it is still ahead; otherwise the condition lasts until the day ends.

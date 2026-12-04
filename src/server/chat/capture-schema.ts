@@ -82,7 +82,8 @@ export const captureExtractionSchema = z.object({
               "the user is unsure. Effort questions: gave-duration when the user said how long it takes; " +
               "not-sure when they do not know. Working-hours questions: gave-hours when the user said when they " +
               "work; not-sure when they do not know. agrees or declines: the user accepts or rejects the " +
-              "suggested target date or estimate",
+              "suggested target date or estimate. Condition questions: temporary when it is only for now; " +
+              "recurring when it keeps happening and the user wants plans changed from now on",
           ),
         date: localDateTime.optional().describe("gave-date only: the date the user named"),
         dateKind: z
@@ -95,6 +96,9 @@ export const captureExtractionSchema = z.object({
             "Always set. true when the user gave the date, duration or working hours in this message, including by " +
               "picking one of the offered answers; false for vague answers, guesses and agrees, declines or not-sure",
           ),
+        endsOn: localDateTime
+          .optional()
+          .describe("temporary only: the last day the condition lasts, when the user named one"),
         suggestedTarget: localDateTime
           .optional()
           .describe("no-deadline only: a realistic target date after the current date that you suggest"),
@@ -167,13 +171,17 @@ export function captureSystemPrompt(): string {
     "Add a preference only when the user plainly states how they like to work from now on. When the user describes",
     "a condition such as poor sleep or low energy without saying whether it keeps happening, add it to conditions",
     "with one concrete preference you would suggest if it does; never turn it into a preference yourself.",
+    "Answer a condition question only when the user says whether it is only for now or keeps happening.",
   ].join(" ");
 }
 
 // An open question as the model sees it: its topic, the task's title and any suggestion awaiting agreement.
 export interface OpenQuestionPrompt {
-  topic: "deadline" | "effort" | "availability";
+  topic: "deadline" | "effort" | "availability" | "condition";
   taskTitle: string;
+  // Condition questions only: the condition and the preference proposed if it keeps happening.
+  condition?: string;
+  proposal?: string;
   suggestedTarget?: string;
   suggestedMinutes?: number;
 }
@@ -192,6 +200,8 @@ function questionLine(question: OpenQuestionPrompt): string {
       );
     case "availability":
       return `When does the user usually work (asked to schedule "${question.taskTitle}")?`;
+    case "condition":
+      return `Is "${question.condition}" only for today, or does it keep happening? If it keeps happening: ${question.proposal}.`;
   }
 }
 
