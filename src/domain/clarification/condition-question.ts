@@ -1,5 +1,6 @@
 import { Temporal } from "temporal-polyfill";
 import { confirmPreference, suggestPreference } from "@/domain/preferences/preference-state";
+import { isLocalTime } from "@/domain/reminders/reminder-settings";
 import type { Id, OpenQuestion, Preference, TemporaryContext } from "@/domain/records";
 
 // The preference a "from now on" answer would confirm, as the model proposed it.
@@ -11,6 +12,14 @@ export interface ExtractedCondition {
   // When the condition ends, if the user named a period; otherwise the end of their local day.
   endsAt?: string;
   proposal: ProposedPreference;
+}
+
+// A window the model proposes must be real times of one day, start before end; "24:00" or "12:60" would break
+// every later scheduling step, so such a proposal is dropped rather than repaired (security review of #20).
+export function isValidProposal({ preferredWindow }: ProposedPreference): boolean {
+  if (preferredWindow === undefined) return true;
+  const { start, end } = preferredWindow;
+  return isLocalTime(start) && isLocalTime(end) && start < end;
 }
 
 export const conditionQuestionId = (messageId: Id, index: number): Id => `${messageId}:condition:${index}`;
@@ -51,17 +60,23 @@ export function conditionQuestions(
   context: ConditionQuestionContext,
 ): OpenQuestion[] {
   const { userId, messageId, now, timeZone } = context;
-  return conditions.map((condition, index) => ({
-    id: conditionQuestionId(messageId, index),
-    userId,
-    version: 0,
-    topic: "condition",
-    question: "",
-    status: "open",
-    condition: condition.description,
-    conditionEndsAt: endFor(condition.endsAt, now, timeZone),
-    proposedPreference: condition.proposal,
-  }));
+  return conditions.flatMap((condition, index): OpenQuestion[] =>
+    isValidProposal(condition.proposal) ? [question(condition, index)] : [],
+  );
+
+  function question(condition: ExtractedCondition, index: number): OpenQuestion {
+    return {
+      id: conditionQuestionId(messageId, index),
+      userId,
+      version: 0,
+      topic: "condition",
+      question: "",
+      status: "open",
+      condition: condition.description,
+      conditionEndsAt: endFor(condition.endsAt, now, timeZone),
+      proposedPreference: condition.proposal,
+    };
+  }
 }
 
 export interface ConditionAnswer {

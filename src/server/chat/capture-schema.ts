@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_TEXT_LENGTH } from "@/server/preferences/input";
 
 const localDateTime = z.object({
   localDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -15,10 +16,12 @@ const preferenceProposal = z.object({
   description: z
     .string()
     .min(1)
+    .max(MAX_TEXT_LENGTH)
     .describe("The preference in a short sentence, such as 'Interview practice in the evening'"),
   scope: z
     .string()
     .min(1)
+    .max(MAX_TEXT_LENGTH)
     .describe("The kind of work it covers, such as 'interview practice'; 'all' when it covers every kind of work"),
   preferredWindow: z
     .object({
@@ -144,7 +147,11 @@ export const captureExtractionSchema = z.object({
   conditions: z
     .array(
       z.object({
-        description: z.string().min(1).describe("The condition in the user's words, such as 'slept badly'"),
+        description: z
+          .string()
+          .min(1)
+          .max(MAX_TEXT_LENGTH)
+          .describe("The condition in the user's words, such as 'slept badly'"),
         proposal: preferenceProposal.describe(
           "One concrete preference you would suggest if the condition keeps happening",
         ),

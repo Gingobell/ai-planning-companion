@@ -1,4 +1,4 @@
-import type { ProposedPreference } from "@/domain/clarification/condition-question";
+import { isValidProposal, type ProposedPreference } from "@/domain/clarification/condition-question";
 import { normalizedText } from "@/domain/preferences/normalized-text";
 import { statePreference } from "@/domain/preferences/preference-state";
 import type { Id, Preference } from "@/domain/records";
@@ -16,6 +16,7 @@ export function statedPreferences(
 ): Preference[] {
   const kept: Preference[] = [];
   stated.forEach((proposal, index) => {
+    if (!isValidProposal(proposal)) return;
     if ([...context.existing.filter(isOpen), ...kept].some((other) => sameAs(other, proposal))) return;
     kept.push(statePreference({ id: `${context.messageId}:preference:${index}`, userId: context.userId, ...proposal }));
   });
