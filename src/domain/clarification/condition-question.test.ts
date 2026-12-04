@@ -90,6 +90,30 @@ describe("conditionQuestions", () => {
   });
 });
 
+describe("conditionQuestions: a proposal with an impossible time is dropped, not saved (review of #20)", () => {
+  it.each([
+    ["24:00", "an hour past the day"],
+    ["12:60", "a minute past the hour"],
+  ])("drops a proposal ending at %s (%s)", (end) => {
+    const questions = conditionQuestions(
+      [{ description: "tired", proposal: { ...afternoon, preferredWindow: { start: "13:00", end } } }],
+      { userId, messageId: "m1", now, timeZone },
+    );
+    expect(questions).toEqual([]);
+  });
+
+  it("drops a proposal whose window does not end after it starts, and keeps the valid ones", () => {
+    const questions = conditionQuestions(
+      [
+        { description: "tired", proposal: { ...afternoon, preferredWindow: { start: "17:00", end: "17:00" } } },
+        { description: "slept badly", proposal: afternoon },
+      ],
+      { userId, messageId: "m1", now, timeZone },
+    );
+    expect(questions.map((q) => [q.id, q.condition])).toEqual([["m1:condition:1", "slept badly"]]);
+  });
+});
+
 describe("applyConditionAnswers", () => {
   it("saves a temporary answer as a context from now to the question's end, and no preference", () => {
     const changes = applyConditionAnswers([{ questionIndex: 0, reply: "temporary" }], context());

@@ -263,3 +263,41 @@ $ npx vitest run
       Tests  463 passed (463)
 exit code: 0
 
+Security review fix (security-reviewer finding, medium, A03/A04): a preferred window the model returns is checked only for HH:MM format, so 24:00 or 12:60 could be saved as confirmed and then make Temporal.PlainTime.from throw on every later scheduling step. Guard case "keeps a preference without a window" passes during red; the other ten fail on the missing check.
+
+=== Review fix red (impossible preference times are dropped, long text refused) ===
+Time: 2026-12-04 14:21 PST
+Base commit: cc2904d
+$ npx vitest run
++ ]
+ ❯ src/server/chat/capture-message.test.ts:931:44
+    929|
+    930|     expect(result.kind).toBe("captured");
+    931|     expect(await repos.preferences.list()).toEqual([]);
+       |                                            ^
+    932|     expect((await repos.tasks.list()).map((t) => t.title)).toEqual(["F…
+    933|   });
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/10]⎯
+ FAIL  src/server/chat/capture-message.test.ts > captureMessage: learning preferences in chat (#20) > L2: a preference longer than the preferences page allows is refused as invalid model output
+AssertionError: expected { kind: 'captured', goals: [], …(2) } to deeply equal { kind: 'model-invalid-output' }
+- Expected
++ Received
+  {
+-   "kind": "model-invalid-output",
++   "goals": [],
++   "kind": "captured",
++   "reply": "I will remember: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx, 18:00 to 21:00.",
++   "tasks": [],
+  }
+ ❯ src/server/chat/capture-message.test.ts:941:25
+    939|       NO_PHRASING,
+    940|     );
+    941|     expect(await run()).toEqual({ kind: "model-invalid-output" });
+       |                         ^
+    942|     expect(await repos.preferences.list()).toEqual([]);
+    943|   });
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/10]⎯
+ Test Files  3 failed | 35 passed (38)
+      Tests  10 failed | 464 passed (474)
+exit code: 1
+

@@ -919,6 +919,29 @@ describe("captureMessage: learning preferences in chat (#20)", () => {
     expect((await repos.preferences.list()).map((p) => p.id)).toEqual(["msg-1:preference:0"]);
   });
 
+  it("L2: a stated preference with an impossible time is not saved, and the rest of the message is", async () => {
+    const { run } = capture(
+      "Interview practice until midnight, and write the blog post.",
+      learned({ items: [blog], preferences: [{ ...evening, preferredWindow: { start: "18:00", end: "24:00" } }] }),
+      NO_PHRASING,
+    );
+    const result = await run();
+
+    expect(result.kind).toBe("captured");
+    expect(await repos.preferences.list()).toEqual([]);
+    expect((await repos.tasks.list()).map((t) => t.title)).toEqual(["Finish the CS6983 blog post"]);
+  });
+
+  it("L2: a preference longer than the preferences page allows is refused as invalid model output", async () => {
+    const { run } = capture(
+      "Remember this.",
+      learned({ preferences: [{ ...evening, description: "x".repeat(201) }] }),
+      NO_PHRASING,
+    );
+    expect(await run()).toEqual({ kind: "model-invalid-output" });
+    expect(await repos.preferences.list()).toEqual([]);
+  });
+
   it("L2: condition questions count toward the two questions per reply", async () => {
     const { run } = capture(
       "Write the blog post. I slept badly and this week is busy.",
