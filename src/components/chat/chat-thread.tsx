@@ -2,7 +2,7 @@ import { Temporal } from "temporal-polyfill";
 import { RouteMark } from "@/components/app-shell/route-mark";
 import { QuestionAnswers, type AskedQuestion, type ProposedBlock } from "@/components/chat/question-answers";
 import { intervalMinutes } from "@/domain/scheduling/next-steps";
-import { describeBlock, describeDeadline, describeMinutes } from "@/server/chat/capture-message";
+import { describeBlock, describeDeadline, describeMinutes, describePreference } from "@/server/chat/capture-message";
 import { getCurrentUser } from "@/server/session";
 
 // Today's conversation in the user's time zone (one chat per local day, PRD Section 6).
@@ -28,8 +28,7 @@ export async function ChatThread() {
     ]);
     const titleOf = (taskId: string | undefined) => tasks.find((task) => task.id === taskId)?.title ?? "";
     for (const question of questions) {
-      // Condition questions are not created by chat yet (#20); their buttons come with them.
-      if (question.status !== "open" || question.askedIn !== latest.id || question.topic === "condition") continue;
+      if (question.status !== "open" || question.askedIn !== latest.id) continue;
       const proposed =
         question.proposedDeadline !== undefined
           ? describeDeadline(question.proposedDeadline, timeZone)
@@ -42,6 +41,9 @@ export async function ChatThread() {
         taskTitle: titleOf(question.taskId),
         ...(proposed === undefined ? {} : { proposed }),
         ...(question.answerOptions === undefined ? {} : { options: question.answerOptions }),
+        ...(question.proposedPreference === undefined
+          ? {}
+          : { proposal: describePreference(question.proposedPreference) }),
       });
     }
     for (const block of timeBlocks) {

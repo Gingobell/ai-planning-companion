@@ -122,7 +122,7 @@ export function describeMinutes(minutes: number): string {
 }
 
 // A preference as the user reads it, such as "Interview practice in the evening, 18:00 to 21:00".
-function describePreference({ description, preferredWindow }: ProposedPreference): string {
+export function describePreference({ description, preferredWindow }: ProposedPreference): string {
   return preferredWindow === undefined
     ? description
     : `${description}, ${preferredWindow.start} to ${preferredWindow.end}`;
