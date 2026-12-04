@@ -82,3 +82,13 @@ exit code: 1
 
 Note: in cycle 2 the test import was edited before the stub existed, so the editor briefly reported "has no exported member rejectStep". Same class of noise as skill v2 item 1; for v3, add the stub before importing it in the test.
 
+=== Cycle 2 G2 reject green ===
+Time: 2026-12-04 00:11 PST
+Base commit: 0d7e021
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  31 passed (31)
+      Tests  353 passed (353)
+exit code: 0
+
+Refactor skipped for cycles 1 and 2: two short functions with one branch each, nothing to simplify.
