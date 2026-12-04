@@ -24,6 +24,8 @@ export interface ExtractedItem {
   deadline?: ExtractedDeadline;
   // How long the task takes, in minutes; saved only when the user said it.
   estimate?: { minutes: number; statedByUser: boolean };
+  // Tasks only: position in CaptureContext.preferenceScopes of the confirmed preference that applies.
+  preferenceIndex?: number;
 }
 
 export interface CaptureExtraction {
@@ -34,6 +36,8 @@ export interface CaptureContext {
   userId: Id;
   messageId: Id;
   timeZone: string;
+  // Scopes of the user's confirmed preferences, in the order the model saw them.
+  preferenceScopes?: string[];
 }
 
 export interface CapturePlan {
@@ -107,6 +111,9 @@ export function planCapture(extraction: CaptureExtraction, context: CaptureConte
   const tasks = items.flatMap((item, index): Task[] => {
     if (item.kind !== "task") return [];
     const goalId = goalIdAt(item.goalIndex);
+    // A link counts only when it points at one of the confirmed preferences the model was shown.
+    const preferenceScope =
+      item.preferenceIndex === undefined ? undefined : context.preferenceScopes?.[item.preferenceIndex];
     return [
       {
         id: itemId(context, "task", index),
@@ -121,6 +128,7 @@ export function planCapture(extraction: CaptureExtraction, context: CaptureConte
         status: "not-started",
         remindersEnabled: false,
         acceptance: "accepted",
+        ...(preferenceScope === undefined ? {} : { preferenceScope }),
       },
     ];
   });
