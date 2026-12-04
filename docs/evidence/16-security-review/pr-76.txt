@@ -1,0 +1,41 @@
+First real run of the security-reviewer sub-agent (#41, course security gate 3)
+
+Date: 2026-12-02
+Target: PR #76, feat: preferences and reminders page (#38), branch origin/feat/preferences-page
+How: invoked from Claude Code with "Review pull request #76 ... following your instructions"; the agent used
+gh pr diff, gh pr view and file reads only (4 tool uses, about 42 seconds). Local paths in its report are
+shortened to repo-relative paths here; the findings are unchanged.
+
+== Report ==
+
+PR #76 (feat: preferences and reminders page, #38) on origin/feat/preferences-page. Verdict: findings: 2
+
+[medium] A04: src/server/preferences/apply.ts:104-105: correcting a preference is two separate,
+non-transactional saves (replacement first, then the old record as corrected), so if the second fails the
+first is not undone, which breaks the PRD rule that a change is "saved completely or not at all". Exploit:
+send the "Save correction" form twice concurrently, or have the second write fail; both corrected versions
+end up confirmed and both feed the planner, and a retry after "Not saved" adds a third. Fix: save both in one
+transaction, or create the replacement with an id derived from the old one so a duplicate save fails, and
+remove the replacement when saving the old one fails.
+
+[low] A03: src/server/preferences/actions.ts:57-66, 100: server actions are public POST endpoints but their
+inputs are not checked at runtime; start/end in correctPreferenceAction never go through isLocalTime, and
+setTaskRemindersAction trusts that enabled is a boolean and taskId a string. Exploit: a signed-in user calls
+the action directly with start="abc" or a very long string, which reaches the database and can make later
+scheduling throw for that account (only the user's own records, since repositories are scoped). Fix: check
+start/end with isLocalTime (and start !== end), and parse action arguments with zod.
+
+Checked with no findings: A01 (all access through getCurrentUser() and scoped repositories; no user id from
+the request; reminder ids carry the session's user id), A02 (no secrets, nothing new sent to the client), A03
+(no dangerouslySetInnerHTML, no raw SQL, no model calls), A05/A06/A08 (no dependency, workflow, .claude/ or
+migration changes), A07 (signed-out calls refused; /preferences covered by proxy.ts), A09 (no new logging),
+A10 (no server-side fetches).
+
+Not checked: duplicate reminders under concurrent replanning (depends on the database repository, unchanged
+here); the deployed preview, which needs sign-in.
+
+== What happened next ==
+
+Both findings were confirmed by reading the code and are fixed in PR #76 before merge (Definition of Done
+item 11). The medium finding comes from the repository interface saving one record at a time; a transaction
+method in the shared repositories is noted as a later improvement.

@@ -28,5 +28,9 @@ export async function generateValidated<T>(
   const result = await model.generateJson({ ...request, jsonSchema: z.toJSONSchema(schema) });
   if (result.kind !== "ok") return result;
   const parsed = schema.safeParse(result.value);
-  return parsed.success ? { kind: "ok", value: parsed.data } : { kind: "invalid-output" };
+  if (parsed.success) return { kind: "ok", value: parsed.data };
+  // Field paths and issue codes only, never the values (CLAUDE.md "Logging"), so a schema mismatch can be traced.
+  const issues = parsed.error.issues.slice(0, 5).map((issue) => `${issue.path.join(".") || "(root)"} ${issue.code}`);
+  console.warn(`[llm] answer failed validation: ${issues.join("; ")}`);
+  return { kind: "invalid-output" };
 }

@@ -156,6 +156,21 @@ export function samples(userId: Id) {
         askedIn: "message-assistant:reply",
       },
       { ...base("question-min"), topic: "deadline" as const, question: "When is it due?", status: "answered" as const },
+      {
+        ...base("question-effort"),
+        taskId: "task-full",
+        topic: "effort" as const,
+        question: "How long will lab 5 take?",
+        status: "open" as const,
+        proposedMinutes: 90,
+      },
+      {
+        ...base("question-availability"),
+        topic: "availability" as const,
+        question: "When do you usually work?",
+        status: "open" as const,
+        answerOptions: ["Weekdays 9:00 to 17:00", "Evenings 19:00 to 22:00"],
+      },
     ],
     progressReports: [
       {

@@ -4,13 +4,12 @@ import { refresh } from "next/cache";
 import { Temporal } from "temporal-polyfill";
 import { getLanguageModel } from "@/llm/gemini";
 import type { LanguageModel } from "@/llm/language-model";
+import { parseBlockAnswer, parseMessage, parseQuestionAnswer } from "@/server/chat/action-input";
 import { captureMessage, type CaptureMessageInput } from "@/server/chat/capture-message";
 import { getCurrentUser } from "@/server/session";
 
 export type SendMessageResult = { status: "saved" } | { status: "error"; error: string };
 
-const MAX_MESSAGE_LENGTH = 2000;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const UNAVAILABLE = "The assistant can't be reached right now. Your message is kept; please send it again.";
 
 function languageModel(): LanguageModel | undefined {
@@ -23,17 +22,14 @@ function languageModel(): LanguageModel | undefined {
 }
 
 type Choice = NonNullable<CaptureMessageInput["choice"]>;
-
-function checkText(raw: string): { text: string } | { error: string } {
-  const text = raw.trim();
-  if (text === "") return { error: "Type a message first." };
-  if (text.length > MAX_MESSAGE_LENGTH) return { error: `Messages can be up to ${MAX_MESSAGE_LENGTH} characters.` };
-  return { text };
-}
+type BlockChoice = NonNullable<CaptureMessageInput["blockChoice"]>;
 
 // The client sends the same messageId when it retries, so a retry never creates duplicates (PRD Section 7).
-async function capture(text: string, messageId: string, choice?: Choice): Promise<SendMessageResult> {
-  if (!UUID.test(messageId)) return { status: "error", error: "Something went wrong. Please send it again." };
+async function capture(
+  text: string,
+  messageId: string,
+  buttons: { choice?: Choice; blockChoice?: BlockChoice } = {},
+): Promise<SendMessageResult> {
   const current = await getCurrentUser();
   if (current === undefined) return { status: "error", error: "Please sign in again." };
   const model = languageModel();
@@ -48,7 +44,7 @@ async function capture(text: string, messageId: string, choice?: Choice): Promis
     text,
     now: Temporal.Now.instant().toString(),
     timeZone: settings?.timeZone ?? "UTC",
-    ...(choice === undefined ? {} : { choice }),
+    ...buttons,
   });
   refresh();
   switch (result.kind) {
@@ -68,11 +64,11 @@ async function capture(text: string, messageId: string, choice?: Choice): Promis
   }
 }
 
-// Saves one chat message and what it mentions.
+// Saves one chat message and what it mentions. Each action checks every argument first (action-input.ts).
 export async function sendMessage(input: { text: string; messageId: string }): Promise<SendMessageResult> {
-  const checked = checkText(input.text);
-  if ("error" in checked) return { status: "error", error: checked.error };
-  return capture(checked.text, input.messageId);
+  const parsed = parseMessage(input);
+  if (parsed.kind === "invalid") return { status: "error", error: parsed.error };
+  return capture(parsed.value.text, parsed.value.messageId);
 }
 
 // A button pressed under an open question (DESIGN.md "Cards for decisions"); the label is shown as the
@@ -83,10 +79,23 @@ export async function answerQuestion(input: {
   questionId: string;
   reply: Choice["reply"];
 }): Promise<SendMessageResult> {
-  const checked = checkText(input.label);
-  if ("error" in checked) return { status: "error", error: checked.error };
-  if (input.reply !== "agrees" && input.reply !== "declines") {
-    return { status: "error", error: "Something went wrong. Please try again." };
-  }
-  return capture(checked.text, input.messageId, { questionId: input.questionId, reply: input.reply });
+  const parsed = parseQuestionAnswer(input);
+  if (parsed.kind === "invalid") return { status: "error", error: parsed.error };
+  const { text, messageId, questionId, reply } = parsed.value;
+  return capture(text, messageId, { choice: { questionId, reply } });
+}
+
+// Accept or Another time on a proposed time block (DESIGN.md "Cards for decisions"). `start` is the slot the
+// user saw, so a resend of the same press acts only once.
+export async function answerBlock(input: {
+  label: string;
+  messageId: string;
+  blockId: string;
+  start: string;
+  reply: BlockChoice["reply"];
+}): Promise<SendMessageResult> {
+  const parsed = parseBlockAnswer(input);
+  if (parsed.kind === "invalid") return { status: "error", error: parsed.error };
+  const { text, messageId, blockId, start, reply } = parsed.value;
+  return capture(text, messageId, { blockChoice: { blockId, start, reply } });
 }

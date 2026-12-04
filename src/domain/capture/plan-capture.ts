@@ -1,4 +1,5 @@
 import { Temporal } from "temporal-polyfill";
+import { isValidMinutes } from "@/domain/clarification/effort-questions";
 import type { Deadline, Goal, Id, Task } from "@/domain/records";
 
 // A local date and optional time in the user's time zone, as the user said them.
@@ -21,6 +22,8 @@ export interface ExtractedItem {
   // A task may point at a goal from the same message by its position in `items`.
   goalIndex?: number;
   deadline?: ExtractedDeadline;
+  // How long the task takes, in minutes; saved only when the user said it.
+  estimate?: { minutes: number; statedByUser: boolean };
 }
 
 export interface CaptureExtraction {
@@ -73,6 +76,12 @@ function statedDeadline(deadline: ExtractedDeadline | undefined, timeZone: strin
 
 const withDeadline = (deadline: Deadline | undefined) => (deadline === undefined ? {} : { deadline });
 
+// Same guard as deadlines: only a duration the user said becomes the user's estimate.
+const statedEstimate = (estimate: ExtractedItem["estimate"]) =>
+  estimate?.statedByUser === true && isValidMinutes(estimate.minutes)
+    ? { estimatedMinutes: estimate.minutes, estimateSource: "user" as const }
+    : {};
+
 export function planCapture(extraction: CaptureExtraction, context: CaptureContext): CapturePlan {
   const { items } = extraction;
   const goals = items.flatMap((item, index): Goal[] =>
@@ -107,6 +116,7 @@ export function planCapture(extraction: CaptureExtraction, context: CaptureConte
         category: item.category,
         ...(goalId === undefined ? {} : { goalId }),
         ...withDeadline(statedDeadline(item.deadline, context.timeZone)),
+        ...statedEstimate(item.estimate),
         priority: "medium",
         status: "not-started",
         remindersEnabled: false,
