@@ -1,6 +1,7 @@
 import { Temporal } from "temporal-polyfill";
 import { RouteMark } from "@/components/app-shell/route-mark";
 import { QuestionAnswers, type AskedQuestion, type ProposedBlock } from "@/components/chat/question-answers";
+import { intervalMinutes } from "@/domain/scheduling/next-steps";
 import { describeBlock, describeDeadline, describeMinutes } from "@/server/chat/capture-message";
 import { getCurrentUser } from "@/server/session";
 
@@ -44,11 +45,17 @@ export async function ChatThread() {
     }
     for (const block of timeBlocks) {
       if (block.status !== "proposed") continue;
+      // A block shorter than the task's estimate is the shorter session offered when the whole task does not fit.
+      const needed = tasks.find((task) => task.id === block.taskId)?.estimatedMinutes;
+      const minutes = intervalMinutes(block);
       blocks.push({
         id: block.id,
         start: block.start,
         taskTitle: titleOf(block.taskId),
         when: describeBlock(block, timeZone),
+        ...(needed === undefined || minutes >= needed
+          ? {}
+          : { shorterSession: `${describeMinutes(minutes)} of ${describeMinutes(needed)}` }),
       });
     }
   }
