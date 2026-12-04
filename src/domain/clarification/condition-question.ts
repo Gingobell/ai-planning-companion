@@ -1,3 +1,5 @@
+import { Temporal } from "temporal-polyfill";
+import { confirmPreference, suggestPreference } from "@/domain/preferences/preference-state";
 import type { Id, OpenQuestion, Preference, TemporaryContext } from "@/domain/records";
 
 // The preference a "from now on" answer would confirm, as the model proposed it.
@@ -20,13 +22,36 @@ export interface ConditionQuestionContext {
   timeZone: string;
 }
 
+const isAfter = (a: string, b: string) => Temporal.Instant.compare(a, b) > 0;
+
+// The start of the next local day, the exclusive end of "today" for a temporary context (activeContexts).
+function endOfLocalDay(now: string, timeZone: string): string {
+  const today = Temporal.Instant.from(now).toZonedDateTimeISO(timeZone).toPlainDate();
+  return today.add({ days: 1 }).toZonedDateTime({ timeZone }).toInstant().toString();
+}
+
+// An end the user named counts only when it is still ahead; otherwise the condition lasts until the day ends.
+const endFor = (endsAt: string | undefined, now: string, timeZone: string) =>
+  endsAt !== undefined && isAfter(endsAt, now) ? endsAt : endOfLocalDay(now, timeZone);
+
+// One question per condition, asking whether it is temporary or should change plans from now on (PRD US-05).
+// Nothing about preferences or plans changes until the user answers.
 export function conditionQuestions(
   conditions: ExtractedCondition[],
   context: ConditionQuestionContext,
 ): OpenQuestion[] {
-  void conditions;
-  void context;
-  throw new Error("not implemented");
+  const { userId, messageId, now, timeZone } = context;
+  return conditions.map((condition, index) => ({
+    id: conditionQuestionId(messageId, index),
+    userId,
+    version: 0,
+    topic: "condition",
+    question: "",
+    status: "open",
+    condition: condition.description,
+    conditionEndsAt: endFor(condition.endsAt, now, timeZone),
+    proposedPreference: condition.proposal,
+  }));
 }
 
 export interface ConditionAnswer {
@@ -56,7 +81,36 @@ export function applyConditionAnswers(
   answers: ConditionAnswer[],
   context: ConditionAnswerContext,
 ): ConditionAnswerChanges {
-  void answers;
-  void context;
-  throw new Error("not implemented");
+  const { userId, now, timeZone } = context;
+  const changes: ConditionAnswerChanges = { questions: [], contexts: [], preferences: [], rejected: [] };
+  const seen = new Set<number>();
+  for (const answer of answers) {
+    const question = context.questions[answer.questionIndex];
+    if (seen.has(answer.questionIndex) || question?.topic !== "condition" || question.status !== "open") continue;
+    seen.add(answer.questionIndex);
+    changes.questions.push({ ...question, status: "answered" });
+    if (answer.reply === "temporary") {
+      // Temporary conditions expire on their own and never become preferences (PRD Section 6).
+      changes.contexts.push({
+        id: `${question.id}:context`,
+        userId,
+        version: 0,
+        description: question.condition ?? "",
+        startsAt: now,
+        endsAt: endFor(answer.endsAt ?? question.conditionEndsAt, now, timeZone),
+      });
+      continue;
+    }
+    const proposal = question.proposedPreference;
+    if (proposal === undefined) continue;
+    // "From now on" is the user's confirmation of this exact proposal; the rules refuse one they removed before.
+    const suggested = suggestPreference({ id: `${question.id}:preference`, userId, ...proposal }, context.preferences);
+    if (suggested.kind === "rejected") {
+      changes.rejected.push(proposal);
+      continue;
+    }
+    const confirmed = confirmPreference(suggested.preference);
+    if (confirmed.kind !== "rejected") changes.preferences.push(confirmed.preference);
+  }
+  return changes;
 }
