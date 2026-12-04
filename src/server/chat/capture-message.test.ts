@@ -8,7 +8,8 @@ import { ALICE, BOB, makeUser } from "@/data/repository-contract";
 import { scopeToUser, type ScopedRepositories } from "@/data/scoped-repositories";
 import { createFakeLanguageModel } from "@/llm/fake-language-model";
 import type { GenerateJsonResult } from "@/llm/language-model";
-import { captureMessage, type CaptureMessageInput } from "@/server/chat/capture-message";
+import { captureMessage, templateReply, type CaptureMessageInput } from "@/server/chat/capture-message";
+import type { ReplyFacts } from "@/server/chat/reply-schema";
 import { replySystemPrompt } from "@/server/chat/reply-schema";
 
 type CaptureChoice = NonNullable<CaptureMessageInput["choice"]>;
@@ -407,6 +408,12 @@ describe("captureMessage", () => {
   });
 });
 
+async function setAvailability(availability: Record<string, { start: string; end: string }[]>) {
+  const user = await repos.user.get();
+  if (user === undefined) throw new Error("test user missing");
+  await repos.user.save({ ...user, availability });
+}
+
 describe("captureMessage: from a deadline to a time block (#13)", () => {
   const LAB_ID = "msg-1:task:0";
   const WEEKDAYS_9_TO_5 = {
@@ -417,12 +424,6 @@ describe("captureMessage: from a deadline to a time block (#13)", () => {
     5: [{ start: "09:00", end: "17:00" }],
   };
   const labWithEstimate: ExtractedItem = { ...lab, estimate: { minutes: 120, statedByUser: true } };
-
-  async function setAvailability(availability: Record<string, { start: string; end: string }[]>) {
-    const user = await repos.user.get();
-    if (user === undefined) throw new Error("test user missing");
-    await repos.user.save({ ...user, availability });
-  }
 
   const isReplyCall = (request: { system: string }) => request.system === replySystemPrompt();
 
@@ -640,5 +641,196 @@ describe("captureMessage: from a deadline to a time block (#13)", () => {
     await first.run();
     await first.run();
     expect(await repos.timeBlocks.list()).toHaveLength(1);
+  });
+});
+
+describe("captureMessage: when the work does not fit before its deadline (#14)", () => {
+  const LAB_ID = "msg-1:task:0";
+  const labDueToday = (localTime: string): ExtractedItem => ({
+    ...lab,
+    deadline: { localDate: "2026-11-24", localTime, statedByUser: true },
+    estimate: { minutes: 120, statedByUser: true },
+  });
+  const replyFacts = (requests: { system: string; prompt: string }[]) =>
+    JSON.parse(requests.filter((request) => request.system === replySystemPrompt()).at(-1)?.prompt ?? "{}");
+
+  async function expectDeadlineKept(at: string) {
+    expect((await repos.tasks.get(LAB_ID))?.deadline).toEqual({ at, source: "external" });
+    expect((await repos.openQuestions.list()).filter((question) => question.topic === "deadline")).toEqual([]);
+  }
+
+  it("E1, E3: explains the time needed and the time free before the deadline, and keeps the deadline", async () => {
+    // Tuesday 9:00 to 10:20 only; it is 10:00, so 15 minutes are free before the lab is due tonight.
+    await setAvailability({ 2: [{ start: "09:00", end: "10:20" }] });
+    const { run, requests } = capture(
+      "Lab 5 is due tonight and takes 2 hours.",
+      extracted(labDueToday("23:59")),
+      NO_PHRASING,
+    );
+    const result = await run();
+
+    expect(result.kind === "captured" && result.reply).toContain(
+      '"Lab 5 for CS6983" needs 2 hours, but the longest free time in your working hours before its deadline, Tue, Nov 24, 11:59 PM, is 15 minutes.',
+    );
+    expect(result.kind === "captured" && result.reply).toContain(
+      "I did not change the deadline; you can add working hours or set a new date yourself.",
+    );
+    expect(replyFacts(requests).noFit).toEqual([
+      {
+        task: "Lab 5 for CS6983",
+        due: "Tue, Nov 24, 11:59 PM",
+        reason: "not enough free time before the deadline",
+        needed: "2 hours",
+        longestFree: "15 minutes",
+        alternatives: ["add working hours", "set a new date yourself"],
+      },
+    ]);
+    expect(await repos.timeBlocks.list()).toEqual([]);
+    await expectDeadlineKept("2026-11-25T07:59:00Z");
+  });
+
+  it("E1: says when no time at all is free before the deadline", async () => {
+    await setAvailability({ 3: [{ start: "09:00", end: "17:00" }] });
+    const { run } = capture("Lab 5 is due tonight and takes 2 hours.", extracted(labDueToday("23:59")), NO_PHRASING);
+    const result = await run();
+    expect(result.kind === "captured" && result.reply).toContain(
+      '"Lab 5 for CS6983" needs 2 hours, but there is no free time in your working hours before its deadline',
+    );
+  });
+
+  it("E1, E3: says the deadline has passed, plans nothing and keeps the deadline", async () => {
+    await setAvailability({ 2: [{ start: "09:00", end: "17:00" }] });
+    const { run, requests } = capture(
+      "Lab 5 was due at 8 am and takes 2 hours.",
+      extracted(labDueToday("08:00")),
+      NO_PHRASING,
+    );
+    const result = await run();
+
+    expect(result.kind === "captured" && result.reply).toContain(
+      'The deadline of "Lab 5 for CS6983", Tue, Nov 24, 8:00 AM, has passed, so I did not plan a block.',
+    );
+    expect(result.kind === "captured" && result.reply).toContain(
+      "I did not change the deadline; you can set a new date yourself or cancel the task.",
+    );
+    expect(replyFacts(requests).noFit).toEqual([
+      {
+        task: "Lab 5 for CS6983",
+        due: "Tue, Nov 24, 8:00 AM",
+        reason: "deadline passed",
+        alternatives: ["set a new date yourself", "cancel the task"],
+      },
+    ]);
+    expect(await repos.timeBlocks.list()).toEqual([]);
+    await expectDeadlineKept("2026-11-24T16:00:00Z");
+  });
+
+  it("E3: tells the model to offer only the listed alternatives and never to set a deadline", () => {
+    expect(replySystemPrompt()).toContain("offer only its alternatives, as the user's choice");
+    expect(replySystemPrompt()).toContain("never suggest or set a deadline");
+  });
+
+  describe("a shorter session when the whole task does not fit (E2, E5)", () => {
+    // Tuesday 9 to 11 and Wednesday 9 to 10; it is Tuesday 10:00 and the lab is due Wednesday night, so two
+    // separate hours are free and the 2-hour lab fits in neither.
+    const labDueWednesday: ExtractedItem = {
+      ...lab,
+      deadline: { localDate: "2026-11-25", localTime: "23:59", statedByUser: true },
+      estimate: { minutes: 120, statedByUser: true },
+    };
+    const twoHours = { 2: [{ start: "09:00", end: "11:00" }], 3: [{ start: "09:00", end: "10:00" }] };
+    const firstMessage = () =>
+      send("msg-1", "Lab 5 is due Wednesday night and takes 2 hours.", [extracted(labDueWednesday), NO_PHRASING])
+        .result;
+
+    it("proposes the longest free stretch as a shorter session and explains why", async () => {
+      await setAvailability(twoHours);
+      const result = await firstMessage();
+
+      expect(await repos.timeBlocks.list()).toEqual([
+        expect.objectContaining({
+          id: `${LAB_ID}:block`,
+          start: "2026-11-24T18:00:00Z",
+          end: "2026-11-24T19:00:00Z",
+          status: "proposed",
+        }),
+      ]);
+      const reply = result.kind === "captured" ? result.reply : "";
+      expect(reply).toContain(
+        '"Lab 5 for CS6983" needs 2 hours, but the longest free time in your working hours before its deadline, Wed, Nov 25, 11:59 PM, is 1 hour.',
+      );
+      expect(reply).toContain(
+        "I did not change the deadline; you can take the shorter session I suggest, add working hours or set a new date yourself.",
+      );
+      expect(reply).toContain('I suggest a shorter session on "Lab 5 for CS6983" Tue, Nov 24, 10:00 AM to 11:00 AM.');
+      await expectDeadlineKept("2026-11-26T07:59:00Z");
+    });
+
+    it("Accept books the shorter session", async () => {
+      await setAvailability(twoHours);
+      await firstMessage();
+      const accept = { blockId: `${LAB_ID}:block`, start: "2026-11-24T18:00:00Z", reply: "accept" as const };
+      await send("msg-2", "Accept", [NO_PHRASING], undefined, accept).result;
+      expect(await repos.timeBlocks.get(`${LAB_ID}:block`)).toMatchObject({ status: "accepted" });
+    });
+
+    it("Another time proposes the next longest stretch before the deadline", async () => {
+      await setAvailability(twoHours);
+      await firstMessage();
+      const another = { blockId: `${LAB_ID}:block`, start: "2026-11-24T18:00:00Z", reply: "another-time" as const };
+      await send("msg-2", "Another time", [NO_PHRASING], undefined, another).result;
+      // Wednesday 9:00 to 10:00 in Los Angeles.
+      expect(await repos.timeBlocks.list()).toEqual([
+        expect.objectContaining({ start: "2026-11-25T17:00:00Z", end: "2026-11-25T18:00:00Z", status: "proposed" }),
+      ]);
+    });
+
+    it("a retry of the same message saves no second shorter session", async () => {
+      await setAvailability(twoHours);
+      const first = capture(
+        "Lab 5 is due Wednesday night and takes 2 hours.",
+        extracted(labDueWednesday),
+        NO_PHRASING,
+        extracted(labDueWednesday),
+        NO_PHRASING,
+      );
+      await first.run();
+      await first.run();
+      expect(await repos.timeBlocks.list()).toHaveLength(1);
+    });
+  });
+});
+
+describe("templateReply: a preferred time that cannot be met is said, not ignored (E4)", () => {
+  const facts = (blocksProposed: ReplyFacts["blocksProposed"]): ReplyFacts => ({
+    userMessage: "Interview practice before Friday",
+    saved: { goals: [], tasks: [] },
+    deadlinesSet: [],
+    estimatesSet: [],
+    blocksProposed,
+    blocksBooked: [],
+    blocksNotBooked: [],
+    noFit: [],
+    questions: [],
+  });
+
+  it("says no time in the preferred window fits before the deadline, before the suggestion", () => {
+    const { reply } = templateReply(
+      facts([
+        { task: "Interview practice", when: "Thu, Dec 3, 10:00 AM to 11:00 AM", preferenceNotMet: "18:00 to 21:00" },
+      ]),
+    );
+    expect(reply).toBe(
+      'No time in your preferred hours, 18:00 to 21:00, fits "Interview practice" before its deadline. I suggest working on "Interview practice" Thu, Dec 3, 10:00 AM to 11:00 AM.',
+    );
+  });
+
+  it("adds nothing when the preference was met or there is none", () => {
+    const { reply } = templateReply(facts([{ task: "Interview practice", when: "Thu, Dec 3, 6:00 PM to 7:00 PM" }]));
+    expect(reply).toBe('I suggest working on "Interview practice" Thu, Dec 3, 6:00 PM to 7:00 PM.');
+  });
+
+  it("tells the model to say an unmet preference before the suggestion", () => {
+    expect(replySystemPrompt()).toContain("Only for a blocksProposed entry that has preferenceNotMet");
   });
 });
