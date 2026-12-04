@@ -29,6 +29,12 @@ export interface NextSchedulingStepsInput {
 
 export const blockId = (taskId: string): string => `${taskId}:block`;
 
+// A shorter session is offered only when at least this much time is free before the deadline.
+export const MIN_SESSION_MINUTES = 30;
+
+const minutesBetween = ({ start, end }: TimeInterval) =>
+  Temporal.Instant.from(start).until(Temporal.Instant.from(end)).total({ unit: "minutes" });
+
 export interface ProposedBlockCheckInput {
   block: TimeBlock;
   blocks: TimeBlock[];
@@ -90,24 +96,35 @@ export function nextSchedulingSteps(input: NextSchedulingStepsInput): Scheduling
       fixedCommitments: busy,
       existingBlocks: [],
     });
+    const proposal = (interval: TimeInterval): TimeBlock => ({
+      id: blockId(task.id),
+      userId: user.id,
+      version: 0,
+      taskId: task.id,
+      ...interval,
+      status: "proposed",
+    });
     if (recommendation.kind === "scheduled") {
-      const block: TimeBlock = {
-        id: blockId(task.id),
-        userId: user.id,
-        version: 0,
-        taskId: task.id,
-        ...recommendation.block,
-        status: "proposed",
-      };
-      steps.push({ kind: "propose", task, block });
+      steps.push({ kind: "propose", task, block: proposal(recommendation.block) });
       busy.push(recommendation.block);
+    } else if (recommendation.kind === "infeasible" && recommendation.reason === "deadline-passed") {
+      steps.push({ kind: "no-fit", task, reason: "deadline-passed" });
     } else if (recommendation.kind === "infeasible") {
-      // Stub for the red step: placeholder values only.
-      steps.push(
-        recommendation.reason === "deadline-passed"
-          ? { kind: "no-fit", task, reason: "deadline-passed" }
-          : { kind: "no-fit", task, reason: "no-free-slot", neededMinutes: 0, longestFreeMinutes: 0 },
-      );
+      // The deadline stays as it is (PRD US-02); the longest free stretch is offered as a shorter session.
+      const free = recommendation.longestFree;
+      const freeMinutes = free === undefined ? 0 : minutesBetween(free);
+      if (free !== undefined && freeMinutes >= MIN_SESSION_MINUTES) {
+        steps.push({ kind: "propose-shorter", task, block: proposal(free), neededMinutes: task.estimatedMinutes });
+        busy.push(free);
+      } else {
+        steps.push({
+          kind: "no-fit",
+          task,
+          reason: "no-free-slot",
+          neededMinutes: task.estimatedMinutes,
+          longestFreeMinutes: freeMinutes,
+        });
+      }
     }
   }
   return steps;
