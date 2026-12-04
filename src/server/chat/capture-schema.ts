@@ -8,6 +8,27 @@ const localDateTime = z.object({
     .optional(),
 });
 
+const hhmm = z.string().regex(/^\d{2}:\d{2}$/);
+
+// A preference as the model proposes it: what it says, the kind of work it covers and an optional time of day.
+const preferenceProposal = z.object({
+  description: z
+    .string()
+    .min(1)
+    .describe("The preference in a short sentence, such as 'Interview practice in the evening'"),
+  scope: z
+    .string()
+    .min(1)
+    .describe("The kind of work it covers, such as 'interview practice'; 'all' when it covers every kind of work"),
+  preferredWindow: z
+    .object({
+      start: hhmm.describe("Local start time, HH:MM"),
+      end: hhmm.describe("Local end time, HH:MM, after start"),
+    })
+    .optional()
+    .describe("The time of day it asks for, when it names one"),
+});
+
 // The shape the model must return for a captured message. Checked by generateValidated before
 // planCapture and applyDeadlineAnswers see it; field descriptions travel to the model inside the derived JSON Schema.
 export const captureExtractionSchema = z.object({
@@ -94,6 +115,24 @@ export const captureExtractionSchema = z.object({
     )
     .optional()
     .describe("Only the open questions this message clearly replies to; empty if it only mentions new items"),
+  preferences: z
+    .array(preferenceProposal)
+    .optional()
+    .describe("Only how the user plainly says they like to work from now on; never a guess"),
+  conditions: z
+    .array(
+      z.object({
+        description: z.string().min(1).describe("The condition in the user's words, such as 'slept badly'"),
+        proposal: preferenceProposal.describe(
+          "One concrete preference you would suggest if the condition keeps happening",
+        ),
+      }),
+    )
+    .optional()
+    .describe(
+      "Conditions the user describes that could change plans, such as 'I slept badly', when they did not say " +
+        "whether it is only now or keeps happening",
+    ),
 });
 
 export type CaptureExtractionOutput = z.infer<typeof captureExtractionSchema>;
@@ -115,6 +154,9 @@ export function captureSystemPrompt(): string {
     "only, never also to an open question about another task, even when the titles are similar. An answer is",
     "not a new task. When the user has no fixed date, suggest a realistic target date;",
     "when the user does not know how long a task takes, suggest a realistic estimate in minutes.",
+    "Add a preference only when the user plainly states how they like to work from now on. When the user describes",
+    "a condition such as poor sleep or low energy without saying whether it keeps happening, add it to conditions",
+    "with one concrete preference you would suggest if it does; never turn it into a preference yourself.",
   ].join(" ");
 }
 

@@ -81,3 +81,14 @@ AssertionError: expected [ 'msg-1:task:0:deadline' ] to deeply equal [ 'msg-1:ta
       Tests  4 failed | 437 passed (441)
 exit code: 1
 
+Note for cycle 2 green: the question-limit test compared sorted ids with an unsorted expectation ("msg-1:condition:0" sorts before "msg-1:task:0:deadline"). The red failure was on the missing behavior (only the deadline question existed); in green the expectation was put in sorted order, with the same two ids.
+
+=== Cycle 2 L2 green ===
+Time: 2026-12-04 14:10 PST
+Base commit: cfd64ad
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  36 passed (36)
+      Tests  441 passed (441)
+exit code: 0
+

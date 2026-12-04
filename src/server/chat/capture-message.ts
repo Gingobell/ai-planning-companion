@@ -11,7 +11,9 @@ import {
   MAX_QUESTIONS_PER_REPLY,
   type DeadlineAnswer,
 } from "@/domain/clarification/deadline-questions";
+import { conditionQuestions, type ProposedPreference } from "@/domain/clarification/condition-question";
 import { applyEffortAnswers, effortQuestionId, type EffortAnswer } from "@/domain/clarification/effort-questions";
+import { statedPreferences } from "@/domain/clarification/stated-preferences";
 import type { Goal, Id, IsoWeekday, OpenQuestion, Task, TimeBlock, WeeklyAvailability } from "@/domain/records";
 import {
   checkProposedBlock,
@@ -105,6 +107,13 @@ export function describeMinutes(minutes: number): string {
   return [...part(hours, "hour"), ...part(rest, "minute")].join(" ");
 }
 
+// A preference as the user reads it, such as "Interview practice in the evening, 18:00 to 21:00".
+function describePreference({ description, preferredWindow }: ProposedPreference): string {
+  return preferredWindow === undefined
+    ? description
+    : `${description}, ${preferredWindow.start} to ${preferredWindow.end}`;
+}
+
 const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 function describeAvailability(availability: WeeklyAvailability): string {
@@ -126,6 +135,8 @@ function templateQuestion(question: ReplyQuestion): string {
         : `I estimate "${question.task}" takes about ${question.suggestedEstimate}. Does that work for you?`;
     case "availability":
       return `When do you usually work, so I can plan "${question.task}"? For example, weekdays 9:00 to 17:00.`;
+    case "condition":
+      return `Is "${question.condition}" only for today? If it happens often, I can plan this from now on: ${question.proposal}.`;
   }
 }
 
@@ -193,6 +204,7 @@ export function templateReply(facts: ReplyFacts): { reply: string; questions: st
       facts.blocksProposed.length ===
       0 &&
     facts.workingHoursSet === undefined &&
+    (facts.preferencesSaved ?? []).length === 0 &&
     facts.noFit.length === 0 &&
     facts.questions.length === 0;
   const confirmations = [
@@ -201,6 +213,7 @@ export function templateReply(facts: ReplyFacts): { reply: string; questions: st
     ...facts.deadlinesSet.map(({ task, due, kind }) => `Set the ${kind} of "${task}" to ${due}.`),
     ...facts.estimatesSet.map(({ task, duration, kind }) => `Saved ${kind} for "${task}": ${duration}.`),
     ...(facts.workingHoursSet === undefined ? [] : [`Saved your working hours: ${facts.workingHoursSet}.`]),
+    ...((facts.preferencesSaved ?? []).length === 0 ? [] : [`I will remember: ${facts.preferencesSaved?.join("; ")}.`]),
     ...facts.blocksBooked.map(({ task, when }) => `Booked "${task}" for ${when}.`),
     ...facts.blocksNotBooked.map(({ task, when, reason }) => `I could not book "${task}" for ${when}: ${reason}.`),
     ...facts.noFit.map(templateNoFit),
@@ -339,6 +352,15 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
   for (const task of plan.tasks) if (!isKept(await repos.tasks.save(task))) return { kind: "save-failed" };
   const goals = fromMessage(await repos.goals.list(), messageId);
   const tasks = fromMessage(await repos.tasks.list(), messageId);
+
+  // How the user says they like to work is a user fact, saved at once through the preference rules (PRD US-05).
+  const stated = statedPreferences(extraction.value.preferences ?? [], {
+    userId,
+    messageId,
+    existing: await repos.preferences.list(),
+  });
+  for (const preference of stated)
+    if (!isKept(await repos.preferences.save(preference))) return { kind: "save-failed" };
 
   // Answers to earlier questions, each by the rules of its topic: a named date or duration is saved, a
   // suggestion waits for "yes", and only working hours the user states become availability.
@@ -479,8 +501,11 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
       case "availability":
         return { topic: "availability", task: title(latest.taskId) };
       case "condition":
-        // Condition questions are not created by chat yet (#20), so none can be asked here.
-        throw new Error("condition questions are not asked yet");
+        return {
+          topic: "condition",
+          condition: latest.condition ?? "",
+          proposal: latest.proposedPreference === undefined ? "" : describePreference(latest.proposedPreference),
+        };
     }
   };
   // New questions from the scheduling steps, as records to save once they are worded.
@@ -511,7 +536,18 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
     askedIn: thisReply,
     ...(question.proposedDeadline === undefined ? {} : { proposedDeadline: question.proposedDeadline }),
   }));
-  const asked = [...deadlineAsks, ...otherFollowUps, ...newAsks];
+  // A condition is asked about before it changes any plan (PRD US-05), within the questions this reply may ask.
+  const room = Math.max(
+    0,
+    MAX_QUESTIONS_PER_REPLY - deadlineAsks.length - otherFollowUps.length - newAsks.length - proposals.length,
+  );
+  const conditionAsks = conditionQuestions((extraction.value.conditions ?? []).slice(0, room), {
+    userId,
+    messageId,
+    now,
+    timeZone,
+  }).map((question) => ({ ...question, askedIn: thisReply }));
+  const asked = [...deadlineAsks, ...otherFollowUps, ...newAsks, ...conditionAsks];
 
   const updatedTasks = [...taskUpdates.values()];
   const facts: ReplyFacts = {
@@ -542,6 +578,7 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
     ...(availabilityChanges.user === undefined
       ? {}
       : { workingHoursSet: describeAvailability(availabilityChanges.user.availability) }),
+    preferencesSaved: stated.map(describePreference),
     blocksProposed: proposals.map((step) => ({
       task: step.task.title,
       when: describeBlock(step.block, timeZone),

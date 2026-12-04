@@ -932,6 +932,6 @@ describe("captureMessage: learning preferences in chat (#20)", () => {
     );
     await run();
 
-    expect((await repos.openQuestions.list()).map((q) => q.id).sort()).toEqual([BLOG_QUESTION, "msg-1:condition:0"]);
+    expect((await repos.openQuestions.list()).map((q) => q.id).sort()).toEqual(["msg-1:condition:0", BLOG_QUESTION]);
   });
 });
