@@ -45,3 +45,39 @@ $ npx vitest run
       Tests  410 passed (410)
 exit code: 0
 
+=== Cycle 2 E2 red (the deadline-passed case passes on the existing code, noted as a guard) ===
+Time: 2026-12-04 12:54 PST
+Base commit: 0b6d4f1
+$ npx vitest run
+        "category": "School",
+        "deadline": {
+          "at": "2026-12-01T20:00:00Z",
+ ❯ src/domain/scheduling/next-steps.test.ts:158:21
+    156|         input({ tasks: [big], rejected: [{ start: "2026-11-30T17:00:00…
+    157|       );
+    158|       expect(steps).toEqual([
+       |                     ^
+    159|         {
+    160|           kind: "propose-shorter",
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+ FAIL  src/domain/scheduling/next-steps.test.ts > nextSchedulingSteps: what to ask or propose once a task has a deadline (T3 to T5) > when the work does not fit before the deadline (#14) > counts a shorter session toward the limit and as busy for the next task
+AssertionError: expected [ 'no-fit', 'no-fit' ] to deeply equal [ 'propose-shorter' ]
+- Expected
++ Received
+  [
+-   "propose-shorter",
++   "no-fit",
++   "no-fit",
+  ]
+ ❯ src/domain/scheduling/next-steps.test.ts:169:110
+    167|
+    168|     it("counts a shorter session toward the limit and as busy for the …
+    169|       expect(nextSchedulingSteps(input({ tasks: [tight("t1"), tight("t…
+       |                                                                                                              ^
+    170|         "propose-shorter",
+    171|       ]);
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+ Test Files  1 failed | 34 passed (35)
+      Tests  4 failed | 410 passed (414)
+exit code: 1
+

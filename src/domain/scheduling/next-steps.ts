@@ -8,7 +8,10 @@ export type SchedulingStep =
   | { kind: "ask-effort"; task: Task }
   | { kind: "ask-availability"; task: Task }
   | { kind: "propose"; task: Task; block: TimeBlock }
-  | { kind: "no-fit"; task: Task; reason: "deadline-passed" | "no-free-slot" };
+  // The whole estimate does not fit before the deadline, so the longest free stretch is offered as one session.
+  | { kind: "propose-shorter"; task: Task; block: TimeBlock; neededMinutes: number }
+  | { kind: "no-fit"; task: Task; reason: "deadline-passed" }
+  | { kind: "no-fit"; task: Task; reason: "no-free-slot"; neededMinutes: number; longestFreeMinutes: number };
 
 export interface NextSchedulingStepsInput {
   // The tasks to consider, in the order they should be handled.
@@ -99,7 +102,12 @@ export function nextSchedulingSteps(input: NextSchedulingStepsInput): Scheduling
       steps.push({ kind: "propose", task, block });
       busy.push(recommendation.block);
     } else if (recommendation.kind === "infeasible") {
-      steps.push({ kind: "no-fit", task, reason: recommendation.reason });
+      // Stub for the red step: placeholder values only.
+      steps.push(
+        recommendation.reason === "deadline-passed"
+          ? { kind: "no-fit", task, reason: "deadline-passed" }
+          : { kind: "no-fit", task, reason: "no-free-slot", neededMinutes: 0, longestFreeMinutes: 0 },
+      );
     }
   }
   return steps;
