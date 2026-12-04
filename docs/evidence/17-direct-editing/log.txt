@@ -229,3 +229,39 @@ Cycle 2 E3 editTask: red 340f787, green 1609c0e. The "no change" case passed on 
 Cycle 3 E2/E5 undoEdit: red d406e69, green 5f6f351. "Nothing to undo" passed on the stub, as a guard.
 Cycle 4 E1/E5 apply layer on the in-memory store: red 837c843, green 2256cb7. Refactor c9a3e62 (shared input checks with chat).
 Cycle 5 action inputs: red a1c4aaa, green 0084134. The three refusal cases passed on the stub, as guards.
+=== Cycle 6 security review fix: remove only at the version read (red) ===
+Time: 2026-12-04 00:01 PST
+Base commit: 133033c
+$ npx vitest run
++ Received
+  {
+-   "error": "Not saved, please try again.",
+-   "status": "error",
++   "changes": [
++     {
++       "before": {
++         "end": "2026-12-04T19:00:00Z",
++         "id": "task-1:block",
++         "start": "2026-12-04T17:00:00Z",
++         "status": "accepted",
++         "taskId": "task-1",
++         "userId": "user-1",
++         "version": 1,
++       },
++       "target": "time-block",
++     },
++   ],
++   "status": "saved",
+  }
+ ❯ src/server/editing/apply.test.ts:172:104
+    170|       },
+    171|     };
+    172|     expect(await editBlockTime(racing, { blockId: block.id, version: 1…
+       |                                                                                                        ^
+    173|       status: "error",
+    174|       error: "Not saved, please try again.",
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+ Test Files  3 failed | 32 passed (35)
+      Tests  5 failed | 402 passed (407)
+exit code: 1
+

@@ -42,7 +42,7 @@ const NOTHING_TO_UNDO = error("There is nothing to undo.");
 
 interface RecordStore<T> {
   save(record: T): Promise<SaveResult<T>>;
-  remove(id: Id): Promise<void>;
+  remove(id: Id, version?: number): Promise<boolean>;
 }
 
 // Saves `after` on top of `before` (its version is already set), or removes `before` when there is no `after`.

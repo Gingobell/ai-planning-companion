@@ -30,7 +30,9 @@ export interface Repository<T extends OwnedRecord> {
   list(userId: Id): Promise<T[]>;
   get(userId: Id, id: Id): Promise<T | undefined>;
   save(userId: Id, record: T): Promise<SaveResult<T>>;
-  remove(userId: Id, id: Id): Promise<void>;
+  // Returns whether a record was removed. With a version, only a record still at that version is removed, so a
+  // delete on a stale page never removes a newer change.
+  remove(userId: Id, id: Id, version?: number): Promise<boolean>;
 }
 
 export interface UserRepository {

@@ -70,6 +70,7 @@ function ownedRepository<R extends OwnedRecord, T extends OwnedTable>(
     },
     async remove(userId, id) {
       await db.delete(table).where(owns(userId, id));
+      return false;
     },
   };
 }

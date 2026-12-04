@@ -83,6 +83,7 @@ function ownedRepository<R extends OwnedRecord>(
     },
     async remove(userId, id) {
       if (visible(userId, id) !== undefined) table.delete(id);
+      return false;
     },
   };
 }

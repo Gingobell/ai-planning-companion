@@ -282,6 +282,23 @@ export function describeRepositoryContract(name: string, createHarness: () => Pr
         expect(await h.repos.goals.get(ALICE, goal.id)).toBeUndefined();
       });
 
+      it("removes a record only while it is still at the given version", async () => {
+        const [goal] = samples(ALICE).goals;
+        await h.repos.goals.save(ALICE, goal);
+        await h.repos.goals.save(ALICE, { ...goal, version: 1, title: "Newer edit" });
+        expect(await h.repos.goals.remove(ALICE, goal.id, 1)).toBe(false);
+        expect(await h.repos.goals.get(ALICE, goal.id)).toMatchObject({ version: 2, title: "Newer edit" });
+        expect(await h.repos.goals.remove(ALICE, goal.id, 2)).toBe(true);
+        expect(await h.repos.goals.get(ALICE, goal.id)).toBeUndefined();
+      });
+
+      it("says whether a remove without a version found a record", async () => {
+        const [goal] = samples(ALICE).goals;
+        await h.repos.goals.save(ALICE, goal);
+        expect(await h.repos.goals.remove(ALICE, goal.id)).toBe(true);
+        expect(await h.repos.goals.remove(ALICE, goal.id)).toBe(false);
+      });
+
       it("applies the same version rules to users", async () => {
         const alice = { ...makeUser(ALICE), version: 1, timeZone: "America/New_York" };
         expect(await h.repos.users.save(alice)).toEqual({ kind: "saved", record: { ...alice, version: 2 } });

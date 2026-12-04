@@ -154,6 +154,29 @@ describe("editBlockTime: a direct edit of one block", () => {
     expect(await repos.timeBlocks.get(block.id)).toMatchObject({ start: block.start, end: block.end });
   });
 
+  it("does not remove a block that another page changed after this edit read it", async () => {
+    const racing: EditContext = {
+      ...context,
+      repos: {
+        ...repos,
+        timeBlocks: {
+          ...repos.timeBlocks,
+          get: async (id) => {
+            const read = await repos.timeBlocks.get(id);
+            await repos.timeBlocks.save({ ...block, version: 1, end: "2026-12-04T18:00:00Z" });
+            return read;
+          },
+        },
+      },
+    };
+    expect(await editBlockTime(racing, { blockId: block.id, version: 1, change: { kind: "remove" } })).toEqual({
+      status: "error",
+      error: "Not saved, please try again.",
+    });
+    expect(await repos.timeBlocks.get(block.id)).toMatchObject({ version: 2, end: "2026-12-04T18:00:00Z" });
+    expect(await repos.planEdits.list()).toEqual([]);
+  });
+
   it("moves the block's reminder with it", async () => {
     await editBlockTime(context, { blockId: block.id, version: 1, change: saturdayMorning });
     const reminders = await repos.reminders.list();
