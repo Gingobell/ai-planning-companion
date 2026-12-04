@@ -100,6 +100,9 @@ export function nextSchedulingSteps(input: NextSchedulingStepsInput): Scheduling
       askedAvailability = true;
       continue;
     }
+    const preferred = input.preferredWindows?.[task.id];
+    // A preferred window is a wish: when nothing inside it fits before the deadline, the user is told (US-05).
+    const notMet = preferred === undefined ? {} : { preferenceNotMet: preferred };
     const recommendation = recommendTimeBlock({
       now,
       timeZone: user.timeZone,
@@ -107,6 +110,7 @@ export function nextSchedulingSteps(input: NextSchedulingStepsInput): Scheduling
       availability: user.availability,
       fixedCommitments: busy,
       existingBlocks: [],
+      ...(preferred === undefined ? {} : { preferredWindow: preferred }),
     });
     const proposal = (interval: TimeInterval): TimeBlock => ({
       id: blockId(task.id),
@@ -117,7 +121,8 @@ export function nextSchedulingSteps(input: NextSchedulingStepsInput): Scheduling
       status: "proposed",
     });
     if (recommendation.kind === "scheduled") {
-      steps.push({ kind: "propose", task, block: proposal(recommendation.block) });
+      const flag = recommendation.preference === "unavailable" ? notMet : {};
+      steps.push({ kind: "propose", task, block: proposal(recommendation.block), ...flag });
       busy.push(recommendation.block);
     } else if (recommendation.kind === "infeasible" && recommendation.reason === "deadline-passed") {
       steps.push({ kind: "no-fit", task, reason: "deadline-passed" });
@@ -126,7 +131,13 @@ export function nextSchedulingSteps(input: NextSchedulingStepsInput): Scheduling
       const free = recommendation.longestFree;
       const freeMinutes = free === undefined ? 0 : minutesBetween(free);
       if (free !== undefined && freeMinutes >= MIN_SESSION_MINUTES) {
-        steps.push({ kind: "propose-shorter", task, block: proposal(free), neededMinutes: task.estimatedMinutes });
+        steps.push({
+          kind: "propose-shorter",
+          task,
+          block: proposal(free),
+          neededMinutes: task.estimatedMinutes,
+          ...notMet,
+        });
         busy.push(free);
       } else {
         steps.push({
