@@ -1,0 +1,38 @@
+Issue #14, explain conflicts when work does not fit before a deadline. Plan: docs/plans/conflict-explanations.md
+
+=== Cycle 1 E1 red (no-free-slot carries the longest free stretch) ===
+Time: 2026-12-04 12:52 PST
+Base commit: 5c2c827
+$ npx vitest run
+    153|       );
+    154|       // Free: 9:00-10:00, 11:00-13:00 and 15:00-17:00; the earliest o…
+    155|       expect(result).toEqual({
+       |                      ^
+    156|         kind: "infeasible",
+    157|         reason: "no-free-slot",
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+ FAIL  src/domain/scheduling/recommend-time-block.test.ts > recommendTimeBlock > AC4: infeasible requests are reported, not bent > rounds the longest free stretch down to whole 15-minute slots
+AssertionError: expected { kind: 'infeasible', …(1) } to match object { longestFree: { …(2) } }
+(2 matching properties omitted from actual)
+- Expected
++ Received
+  {
+-   "longestFree": {
+-     "end": "2026-11-23T20:55:00Z",
+-     "start": "2026-11-23T19:10:00Z",
+-   },
++   "kind": "infeasible",
++   "reason": "no-free-slot",
+  }
+ ❯ src/domain/scheduling/recommend-time-block.test.ts:173:22
+    171|       );
+    172|       // 11:10-13:00 is 110 minutes, kept as 105.
+    173|       expect(result).toMatchObject({
+       |                      ^
+    174|         longestFree: { start: local("2026-11-23T11:10"), end: local("2…
+    175|       });
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+ Test Files  1 failed | 34 passed (35)
+      Tests  3 failed | 407 passed (410)
+exit code: 1
+
