@@ -162,6 +162,26 @@ function templateProposal({ task, when, shorterSession, preferenceNotMet }: Repl
   return `${unmet}I suggest ${shorterSession ? "a shorter session on" : "working on"} "${task}" ${when}.`;
 }
 
+// The facts that explain why a task's work does not fit before its deadline, and what the user may choose.
+function conflictFacts(step: SchedulingStep, timeZone: string): NoFit[] {
+  if ((step.kind !== "no-fit" && step.kind !== "propose-shorter") || step.task.deadline === undefined) return [];
+  const conflict = { task: step.task.title, due: describeDeadline(step.task.deadline.at, timeZone) };
+  if (step.kind === "no-fit" && step.reason === "deadline-passed") {
+    return [{ ...conflict, reason: "deadline passed", alternatives: ["a new date you set", "cancel the task"] }];
+  }
+  const shorter = step.kind === "propose-shorter";
+  const freeMinutes = shorter ? intervalMinutes(step.block) : step.longestFreeMinutes;
+  return [
+    {
+      ...conflict,
+      reason: "no free time before the deadline",
+      needed: describeMinutes(step.neededMinutes),
+      ...(freeMinutes === 0 ? {} : { longestFree: describeMinutes(freeMinutes) }),
+      alternatives: [...(shorter ? (["shorter session"] as const) : []), "more working hours", "a new date you set"],
+    },
+  ];
+}
+
 // The template reply, used when the model cannot word it. Built from the same facts the model gets.
 export function templateReply(facts: ReplyFacts): { reply: string; questions: string[]; answerOptions?: string[] } {
   const items = [
@@ -541,32 +561,7 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
               reason: notBooked.reason === "started" ? "it has already started" : "something else is now at that time",
             },
           ],
-    noFit: steps.flatMap((step): NoFit[] => {
-      if ((step.kind !== "no-fit" && step.kind !== "propose-shorter") || step.task.deadline === undefined) return [];
-      const conflict = { task: step.task.title, due: due(step.task.deadline.at) };
-      if (step.kind === "propose-shorter") {
-        return [
-          {
-            ...conflict,
-            reason: "no free time before the deadline",
-            needed: describeMinutes(step.neededMinutes),
-            longestFree: describeMinutes(intervalMinutes(step.block)),
-            alternatives: ["shorter session", "more working hours", "a new date you set"],
-          },
-        ];
-      }
-      return step.reason === "deadline-passed"
-        ? [{ ...conflict, reason: "deadline passed", alternatives: ["a new date you set", "cancel the task"] }]
-        : [
-            {
-              ...conflict,
-              reason: "no free time before the deadline",
-              needed: describeMinutes(step.neededMinutes),
-              ...(step.longestFreeMinutes === 0 ? {} : { longestFree: describeMinutes(step.longestFreeMinutes) }),
-              alternatives: ["more working hours", "a new date you set"],
-            },
-          ];
-    }),
+    noFit: steps.flatMap((step) => conflictFacts(step, timeZone)),
     questions: asked.map(questionOf),
   };
   const phrased = await phraseReply(model, facts);
