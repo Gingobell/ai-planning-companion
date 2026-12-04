@@ -30,6 +30,27 @@ export function makeUser(id: Id): User {
 // For each repository: a record with every optional field set and one with none.
 export function samples(userId: Id) {
   const base = (id: Id) => ({ id, userId, version: 0 });
+  const taskFull = {
+    ...base("task-full"),
+    title: "Finish lab 5",
+    category: "School",
+    goalId: "goal-full",
+    parentTaskId: "task-parent",
+    deadline: { at: "2026-11-27T07:59:00Z", source: "agreed" as const },
+    priority: "high" as const,
+    estimatedMinutes: 90,
+    estimateSource: "assistant" as const,
+    status: "in-progress" as const,
+    remindersEnabled: true,
+    acceptance: "accepted" as const,
+  };
+  const blockOne = {
+    ...base("block-1"),
+    taskId: "task-full",
+    start: "2026-11-24T17:00:00Z",
+    end: "2026-11-24T18:30:00Z",
+    status: "proposed" as const,
+  };
   return {
     goals: [
       {
@@ -49,20 +70,7 @@ export function samples(userId: Id) {
       },
     ],
     tasks: [
-      {
-        ...base("task-full"),
-        title: "Finish lab 5",
-        category: "School",
-        goalId: "goal-full",
-        parentTaskId: "task-parent",
-        deadline: { at: "2026-11-27T07:59:00Z", source: "agreed" as const },
-        priority: "high" as const,
-        estimatedMinutes: 90,
-        estimateSource: "assistant" as const,
-        status: "in-progress" as const,
-        remindersEnabled: true,
-        acceptance: "accepted" as const,
-      },
+      taskFull,
       {
         ...base("task-min"),
         title: "Call the dentist",
@@ -73,15 +81,7 @@ export function samples(userId: Id) {
         acceptance: "proposed" as const,
       },
     ],
-    timeBlocks: [
-      {
-        ...base("block-1"),
-        taskId: "task-full",
-        start: "2026-11-24T17:00:00Z",
-        end: "2026-11-24T18:30:00Z",
-        status: "proposed" as const,
-      },
-    ],
+    timeBlocks: [blockOne],
     fixedCommitments: [
       {
         ...base("commitment-full"),
@@ -179,6 +179,29 @@ export function samples(userId: Id) {
         kind: "partial" as const,
         note: "Part 1 done",
         reportedAt: "2026-11-24T19:00:00Z",
+      },
+    ],
+    planEdits: [
+      {
+        ...base("edit-task"),
+        changes: [
+          {
+            target: "task" as const,
+            before: { ...taskFull, version: 1 },
+            after: { ...taskFull, version: 2, title: "Finish lab 5 report", priority: "medium" as const },
+          },
+        ],
+        madeAt: "2026-11-24T19:05:00Z",
+        status: "applied" as const,
+      },
+      {
+        ...base("edit-blocks"),
+        changes: [
+          { target: "time-block" as const, before: { ...blockOne, version: 1 } },
+          { target: "time-block" as const, after: { ...blockOne, id: "block-2", version: 1 } },
+        ],
+        madeAt: "2026-11-24T19:06:00Z",
+        status: "undone" as const,
       },
     ],
   };

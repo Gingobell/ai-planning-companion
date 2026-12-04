@@ -5,6 +5,7 @@ import type {
   Message,
   OpenQuestion,
   OwnedRecord,
+  PlanEdit,
   Preference,
   ProgressReport,
   Reminder,
@@ -75,4 +76,5 @@ export interface Repositories {
   messages: MessageRepository;
   openQuestions: Repository<OpenQuestion>;
   progressReports: Repository<ProgressReport>;
+  planEdits: Repository<PlanEdit>;
 }

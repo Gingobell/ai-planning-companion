@@ -6,6 +6,7 @@ import type {
   Message,
   OpenQuestion,
   OwnedRecord,
+  PlanEdit,
   Preference,
   ProgressReport,
   Reminder,
@@ -106,6 +107,7 @@ export function createMemoryStore(): MemoryStore {
     messages: new Map<Id, Message>(),
     openQuestions: new Map<Id, OpenQuestion>(),
     progressReports: new Map<Id, ProgressReport>(),
+    planEdits: new Map<Id, PlanEdit>(),
   };
 
   const isDue = (reminder: Reminder, at: string) =>
@@ -172,6 +174,7 @@ export function createMemoryStore(): MemoryStore {
     },
     openQuestions: ownedRepository(tables.openQuestions),
     progressReports: ownedRepository(tables.progressReports),
+    planEdits: ownedRepository(tables.planEdits),
   };
 
   // Server-only: due reminders across all users, for the reminder job.

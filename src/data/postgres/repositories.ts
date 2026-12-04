@@ -161,6 +161,7 @@ export function createPostgresRepositories(db: Database): Repositories {
     },
     openQuestions: ownedRepository(db, schema.openQuestions, mappers.openQuestionMapper),
     progressReports: ownedRepository(db, schema.progressReports, mappers.progressReportMapper),
+    planEdits: ownedRepository(db, schema.planEdits, mappers.planEditMapper),
   };
 }
 

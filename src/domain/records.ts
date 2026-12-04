@@ -150,3 +150,15 @@ export interface ProgressReport extends OwnedRecord {
   note: string;
   reportedAt: string;
 }
+
+// One record as it was before and after a direct edit: before is missing for a created record, after for a
+// removed one.
+export type EditedRecord =
+  { target: "task"; before?: Task; after?: Task } | { target: "time-block"; before?: TimeBlock; after?: TimeBlock };
+
+// A direct edit the user can undo (PRD Section 6 "Plan changes"). Only the latest applied edit can be undone.
+export interface PlanEdit extends OwnedRecord {
+  changes: EditedRecord[];
+  madeAt: string;
+  status: "applied" | "undone";
+}
