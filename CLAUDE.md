@@ -44,9 +44,9 @@ Current phase: HW4 is complete. The repository contains a Next.js skeleton with 
 - `npm run build` creates a production build; `npm start` serves it.
 - `npm run lint` runs ESLint 9 (flat config in `eslint.config.mjs`, extending `eslint-config-next` core-web-vitals and typescript).
 - `npm run typecheck` runs `next typegen` (generates route types such as `LayoutProps`) and then `tsc --noEmit`.
-- `npm test` runs Vitest once; `npm run test:watch` runs it in watch mode; `npm run test:coverage` adds a V8 coverage report.
+- `npm test` runs Vitest once; `npm run test:watch` runs it in watch mode; `npm run test:coverage` adds a V8 coverage report. `npm run test:e2e` runs the Playwright tests in `e2e/` against a local production build on port 3100 (run `npm run build` first), or against `E2E_BASE_URL`.
 - `npm run format:check` runs Prettier (`.prettierrc.json`, print width 120); `npm run format` rewrites files. Markdown is excluded in `.prettierignore`.
-- CI (`.github/workflows/ci.yml`) runs lint, format check, typecheck and tests with coverage on every pull request and push to `main`, plus a security job with Gitleaks on the full history and `npm audit --audit-level=high`.
+- CI (`.github/workflows/ci.yml`) runs lint, format check, typecheck and tests with coverage on every pull request and push to `main`, a Playwright job (`e2e`) on a local production build, plus a security job with Gitleaks on the full history and `npm audit --audit-level=high`.
 - `.github/workflows/neon-branch-cleanup.yml` deletes a pull request's Neon preview branch (`preview/<git branch>`) when the pull request is merged or closed, so the Free plan's 10-branch limit is not reached. It needs the repository variable `NEON_PROJECT_ID` and the secret `NEON_API_KEY` (a project-scoped Neon API key).
 - Single test file: `npx vitest run path/to/file.test.ts`. Single test by name: `npx vitest run -t "test name"`.
 - `npm run db:generate` writes a SQL migration into `drizzle/` after a change to `src/data/postgres/schema.ts`; commit it with the schema change. `npm run db:migrate` applies migrations to the database in `DATABASE_URL_UNPOOLED`. Vercel runs `vercel-build`, which migrates before `next build`, so production and every preview branch are migrated on deploy. Tests need no database.
@@ -72,7 +72,7 @@ This project uses Next.js 16.4.6 and React 19.3, which have breaking changes com
 | Dates and timezones | `temporal-polyfill` (Temporal API) | In repo |
 | Unit and integration tests | Vitest 4 | In repo |
 | Test coverage | Vitest coverage with `@vitest/coverage-v8`, 70% target | In repo, reported in CI |
-| E2E tests | Playwright | Planned for P3 |
+| E2E tests | Playwright (`@playwright/test`, Chromium) in `e2e/`, config in `playwright.config.ts` | In repo; tests that need an account wait for the Vercel bypass secret (see `docs/plans/e2e-tests.md`) |
 | Formatting | Prettier, checked in CI with ESLint | In repo |
 | Secret scanning | Gitleaks as a pre-commit hook (`.githooks/pre-commit`, setup in README) and on the full history in CI | In repo |
 | Database | PostgreSQL on Neon (Free plan), added through the Vercel Marketplace integration, in the Washington, D.C. region (Vercel `iad1`, Neon `aws-us-east-1`). Each preview deploy gets its own database branch. The connection string is `DATABASE_URL` | In repo |
