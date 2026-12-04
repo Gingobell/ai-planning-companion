@@ -64,19 +64,28 @@ function applyEstimate(task: Task, minutes: number | null | undefined): Applied 
     : refuse({ reason: "bad-estimate" });
 }
 
-// A block must end by its task's deadline, so the deadline cannot move before a block or be removed under one.
+export type DeadlineConflict = Extract<TaskConflict, { reason: "blocks-after-deadline" | "blocks-need-deadline" }>;
+
+// A block must end by its task's deadline, and a task without a deadline has no blocks (PRD Section 6). Undo
+// runs the same check before it restores a task.
+export function deadlineConflict(task: Task, blocks: TimeBlock[]): DeadlineConflict | undefined {
+  const own = blocks.filter((block) => block.taskId === task.id);
+  if (task.deadline === undefined) return own.length === 0 ? undefined : { reason: "blocks-need-deadline" };
+  const at = task.deadline.at;
+  const late = own.find((block) => before(at, block.end));
+  return late === undefined ? undefined : { reason: "blocks-after-deadline", block: late };
+}
+
 function applyDeadline(task: Task, at: string | null | undefined, input: EditTaskInput): Applied {
   if (at === undefined) return ok(task);
-  const own = input.blocks.filter((block) => block.taskId === task.id);
   const { deadline } = task;
-  const rest = without(task, "deadline");
-  if (at === null) return own.length === 0 ? ok(rest) : refuse({ reason: "blocks-need-deadline" });
-  if (deadline !== undefined && Temporal.Instant.compare(deadline.at, at) === 0) return ok(task);
-  if (before(at, input.now)) return refuse({ reason: "deadline-in-past" });
-  const late = own.find((block) => before(at, block.end));
-  if (late !== undefined) return refuse({ reason: "blocks-after-deadline", block: late });
+  if (deadline !== undefined && at !== null && Temporal.Instant.compare(deadline.at, at) === 0) return ok(task);
+  if (at !== null && before(at, input.now)) return refuse({ reason: "deadline-in-past" });
   // A date the user types is their own fact; a changed agreed target stays agreed.
-  return ok({ ...rest, deadline: { at, source: deadline?.source ?? "external" } });
+  const edited =
+    at === null ? without(task, "deadline") : { ...task, deadline: { at, source: deadline?.source ?? "external" } };
+  const conflict = deadlineConflict(edited, input.blocks);
+  return conflict === undefined ? ok(edited) : refuse(conflict);
 }
 
 function applyGoal(task: Task, goalId: Id | null | undefined, goals: Goal[]): Applied {
