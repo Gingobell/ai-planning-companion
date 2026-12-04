@@ -184,3 +184,14 @@ $ npx vitest run
       Tests  453 passed (453)
 exit code: 0
 
+Note for cycle 5 U2: passed on its first run, not a red step. The unmet-preference explanation was built in #14 (#85), and cycle 4 green started passing preferred windows from chat, so this test only confirms the two work together. Committed as test: without (red); no green commit.
+
+=== Cycle 5 U2 test (passed on its first run) ===
+Time: 2026-12-04 14:15 PST
+Base commit: 2dbeb49
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  37 passed (37)
+      Tests  454 passed (454)
+exit code: 0
+

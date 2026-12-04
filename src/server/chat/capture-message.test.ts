@@ -1109,6 +1109,48 @@ describe("captureMessage: confirmed preferences guide later plans (#21)", () => 
     ]);
   });
 
+  const replyFacts = (requests: { system: string; prompt: string }[]) =>
+    JSON.parse(requests.filter((request) => request.system === replySystemPrompt()).at(-1)?.prompt ?? "{}");
+  // Each evening from Tuesday to Friday, 18:00 to 21:00 in Los Angeles, is taken.
+  async function fillEvenings() {
+    for (const day of ["25", "26", "27", "28"]) {
+      await repos.fixedCommitments.save({
+        id: `evening-${day}`,
+        userId: ALICE,
+        version: 0,
+        start: `2026-11-${day}T02:00:00Z`,
+        end: `2026-11-${day}T05:00:00Z`,
+      });
+    }
+  }
+
+  it("U2: when no evening slot fits before the deadline, the proposal says so and the deadline stays", async () => {
+    await savePreference("pref-evening", {});
+    await fillEvenings();
+    const { run, requests } = capture(
+      "Practice a mock interview, 1 hour, due Friday.",
+      extracted({ ...interview, preferenceIndex: 0 }),
+      NO_PHRASING,
+    );
+    const result = await run();
+
+    // Tuesday 10:00 to 11:00, the earliest free slot outside the evenings.
+    expect(await repos.timeBlocks.list()).toEqual([
+      expect.objectContaining({ start: "2026-11-24T18:00:00Z", end: "2026-11-24T19:00:00Z", status: "proposed" }),
+    ]);
+    expect(replyFacts(requests).blocksProposed).toEqual([
+      {
+        task: "Practice a mock interview",
+        when: "Tue, Nov 24, 10:00 AM to 11:00 AM",
+        preferenceNotMet: "18:00 to 21:00",
+      },
+    ]);
+    expect(result.kind === "captured" && result.reply).toContain(
+      'No time in your preferred hours, 18:00 to 21:00, fits "Practice a mock interview" before its deadline. I suggest working on "Practice a mock interview" Tue, Nov 24, 10:00 AM to 11:00 AM.',
+    );
+    expect((await repos.tasks.get(INTERVIEW_ID))?.deadline).toEqual({ at: "2026-11-28T07:59:00Z", source: "external" });
+  });
+
   it("U1: a confirmed 'all' preference applies to a task the model linked to none", async () => {
     await savePreference("pref-all", {
       description: "Afternoons for everything",
