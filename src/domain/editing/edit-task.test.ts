@@ -19,7 +19,10 @@ const task: Task = {
   acceptance: "accepted",
 };
 
-const { deadline: _deadline, ...taskWithoutDeadline } = task;
+const without = (record: Task, ...fields: (keyof Task)[]): Task =>
+  Object.fromEntries(Object.entries(record).filter(([key]) => !fields.includes(key as keyof Task))) as Task;
+
+const taskWithoutDeadline = without(task, "deadline");
 
 const block: TimeBlock = {
   id: "task-1:block",
@@ -67,8 +70,10 @@ describe("editTask: one direct edit of a task", () => {
       kind: "edited",
       task: { ...task, estimatedMinutes: 90, estimateSource: "user" },
     });
-    const { estimatedMinutes: _minutes, estimateSource: _source, ...withoutEstimate } = task;
-    expect(editTask(input({ estimatedMinutes: null }))).toEqual({ kind: "edited", task: withoutEstimate });
+    expect(editTask(input({ estimatedMinutes: null }))).toEqual({
+      kind: "edited",
+      task: without(task, "estimatedMinutes", "estimateSource"),
+    });
   });
 
   it("moves the deadline later and keeps how it was set", () => {
