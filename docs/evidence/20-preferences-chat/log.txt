@@ -254,3 +254,12 @@ AssertionError: expected { kind: 'invalid', …(1) } to deeply equal { kind: 'ok
       Tests  1 failed | 462 passed (463)
 exit code: 1
 
+=== Condition buttons green ===
+Time: 2026-12-04 14:17 PST
+Base commit: ea16237
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  37 passed (37)
+      Tests  463 passed (463)
+exit code: 0
+
