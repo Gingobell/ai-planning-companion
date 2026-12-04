@@ -1,0 +1,36 @@
+=== Cycle 1 E3/E4 editBlock red (the unchanged case passes on the stub, noted as a guard) ===
+Time: 2026-12-03 23:32 PST
+Base commit: e4b170e
+$ npx vitest run
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/9]⎯
+ FAIL  src/domain/editing/edit-block.test.ts > editBlock: moving or removing one time block > refuses an overlap with a fixed commitment and names it
+AssertionError: expected { kind: 'unchanged' } to deeply equal { Object (kind, conflict) }
+- Expected
++ Received
+  {
+-   "conflict": {
+-     "other": {
+-       "end": "2026-12-05T23:00:00Z",
+-       "id": "lecture",
+-       "start": "2026-12-05T21:00:00Z",
+-       "title": "CS6983 lecture",
+-       "userId": "user-1",
+-       "version": 1,
+-     },
+-     "reason": "overlaps-commitment",
+-   },
+-   "kind": "conflict",
++   "kind": "unchanged",
+  }
+ ❯ src/domain/editing/edit-block.test.ts:117:77
+    115|
+    116|   it("refuses an overlap with a fixed commitment and names it", () => {
+    117|     expect(editBlock(move("2026-12-05T20:00:00Z", "2026-12-05T21:30:00…
+       |                                                                             ^
+    118|       kind: "conflict",
+    119|       conflict: { reason: "overlaps-commitment", other: lecture },
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/9]⎯
+ Test Files  1 failed | 30 passed (31)
+      Tests  9 failed | 354 passed (363)
+exit code: 1
+
