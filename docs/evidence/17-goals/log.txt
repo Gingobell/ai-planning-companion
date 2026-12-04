@@ -1,0 +1,38 @@
+TDD evidence for the step acceptance rules of the goals page (#37), plan docs/plans/goals-page.md (G2).
+Note: #37 is not in the TDD feature list in docs/plans/p3-work-split.md, so tdd-cycle step 1 was overridden by the human; the plan asks for these rules tests first. Input for a future skill v3.
+
+=== Cycle 1 G2 accept red ===
+Time: 2026-12-04 00:08 PST
+Base commit: 0724d52
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ ❯ src/domain/progress/step-acceptance.test.ts (2 tests | 2 failed) 3ms
+       × marks a proposed step as accepted 2ms
+       × leaves an accepted step unchanged 0ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  src/domain/progress/step-acceptance.test.ts > acceptStep > G2: the user accepts a proposed step > marks a proposed step as accepted
+Error: not implemented
+ ❯ acceptStep src/domain/progress/step-acceptance.ts:7:9
+      5| export function acceptStep(task: Task): AcceptStepResult {
+      6|   void task;
+      7|   throw new Error("not implemented");
+       |         ^
+      8| }
+      9|
+ ❯ src/domain/progress/step-acceptance.test.ts:23:14
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+ FAIL  src/domain/progress/step-acceptance.test.ts > acceptStep > G2: the user accepts a proposed step > leaves an accepted step unchanged
+Error: not implemented
+ ❯ acceptStep src/domain/progress/step-acceptance.ts:7:9
+      5| export function acceptStep(task: Task): AcceptStepResult {
+      6|   void task;
+      7|   throw new Error("not implemented");
+       |         ^
+      8| }
+      9|
+ ❯ src/domain/progress/step-acceptance.test.ts:27:14
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+ Test Files  1 failed | 30 passed (31)
+      Tests  2 failed | 349 passed (351)
+exit code: 1
+
