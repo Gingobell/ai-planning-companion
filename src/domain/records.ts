@@ -75,6 +75,8 @@ export interface Task extends OwnedRecord {
   remindersEnabled: boolean;
   // Steps the assistant suggests stay "proposed" until the user accepts them.
   acceptance: "proposed" | "accepted";
+  // The scope of the confirmed preference that applies to this task, picked in chat and checked by the app.
+  preferenceScope?: string;
 }
 
 export interface TimeBlock extends OwnedRecord, TimeInterval {
@@ -125,7 +127,7 @@ export interface Message extends OwnedRecord {
 }
 
 // What an open question asks about: a task's deadline, how long it takes, or when the user usually works.
-export type OpenQuestionTopic = "deadline" | "effort" | "availability";
+export type OpenQuestionTopic = "deadline" | "effort" | "availability" | "condition";
 
 export interface OpenQuestion extends OwnedRecord {
   taskId?: Id;
@@ -140,6 +142,11 @@ export interface OpenQuestion extends OwnedRecord {
   answerOptions?: string[];
   // The assistant reply that last asked this question, so its answers show under that reply.
   askedIn?: Id;
+  // Condition questions only: the condition in the user's words, such as "slept badly", when a "just today"
+  // answer would end, and the preference a "from now on" answer would confirm.
+  condition?: string;
+  conditionEndsAt?: string;
+  proposedPreference?: Pick<Preference, "description" | "scope" | "preferredWindow">;
 }
 
 export type ProgressReportKind = "partial" | "blocker" | "completed" | "correction";

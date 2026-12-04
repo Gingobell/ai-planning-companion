@@ -228,8 +228,10 @@ async function phraseReply(model: LanguageModel, facts: ReplyFacts) {
   return templateReply(facts);
 }
 
+type TaskTopic = "deadline" | "effort" | "availability";
 const OPEN_TOPICS = new Set<OpenQuestion["topic"]>(["deadline", "effort", "availability"]);
-const isOpen = (question: OpenQuestion) => question.status === "open" && OPEN_TOPICS.has(question.topic);
+const isOpen = (question: OpenQuestion): question is OpenQuestion & { topic: TaskTopic } =>
+  question.status === "open" && OPEN_TOPICS.has(question.topic);
 const byId = (a: { id: Id }, b: { id: Id }) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 const DEADLINE_REPLIES = new Set(["gave-date", "no-deadline", "agrees", "declines"]);
@@ -476,6 +478,9 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
         };
       case "availability":
         return { topic: "availability", task: title(latest.taskId) };
+      case "condition":
+        // Condition questions are not created by chat yet (#20), so none can be asked here.
+        throw new Error("condition questions are not asked yet");
     }
   };
   // New questions from the scheduling steps, as records to save once they are worded.

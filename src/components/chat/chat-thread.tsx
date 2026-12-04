@@ -28,7 +28,8 @@ export async function ChatThread() {
     ]);
     const titleOf = (taskId: string | undefined) => tasks.find((task) => task.id === taskId)?.title ?? "";
     for (const question of questions) {
-      if (question.status !== "open" || question.askedIn !== latest.id) continue;
+      // Condition questions are not created by chat yet (#20); their buttons come with them.
+      if (question.status !== "open" || question.askedIn !== latest.id || question.topic === "condition") continue;
       const proposed =
         question.proposedDeadline !== undefined
           ? describeDeadline(question.proposedDeadline, timeZone)

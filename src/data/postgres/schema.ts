@@ -4,6 +4,7 @@ import type {
   EditedRecord,
   GoalStatus,
   LocalWindow,
+  OpenQuestion,
   OpenQuestionTopic,
   PreferenceStatus,
   ProgressReportKind,
@@ -68,6 +69,7 @@ export const tasks = pgTable(
     status: text("status").$type<TaskStatus>().notNull(),
     remindersEnabled: boolean("reminders_enabled").notNull(),
     acceptance: text("acceptance").$type<Task["acceptance"]>().notNull(),
+    preferenceScope: text("preference_scope"),
   },
   (t) => [index("tasks_user_idx").on(t.userId), index("tasks_user_goal_idx").on(t.userId, t.goalId)],
 );
@@ -164,6 +166,9 @@ export const openQuestions = pgTable(
     proposedMinutes: integer("proposed_minutes"),
     answerOptions: jsonb("answer_options").$type<string[]>(),
     askedIn: text("asked_in"),
+    condition: text("condition"),
+    conditionEndsAt: instant("condition_ends_at"),
+    proposedPreference: jsonb("proposed_preference").$type<NonNullable<OpenQuestion["proposedPreference"]>>(),
   },
   (t) => [index("open_questions_user_idx").on(t.userId)],
 );
