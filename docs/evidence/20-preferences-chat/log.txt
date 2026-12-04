@@ -219,3 +219,38 @@ $ npx vitest run
       Tests  462 passed (462)
 exit code: 0
 
+=== Condition buttons red (the question button accepts temporary and recurring) ===
+Time: 2026-12-04 14:17 PST
+Base commit: 5643b9a
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ ❯ src/server/chat/action-input.test.ts (9 tests | 1 failed) 10ms
+     × accepts temporary and recurring for a condition question 3ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  src/server/chat/action-input.test.ts > parseQuestionAnswer: a button under an open question > accepts temporary and recurring for a condition question
+AssertionError: expected { kind: 'invalid', …(1) } to deeply equal { kind: 'ok', value: { …(4) } }
+- Expected
++ Received
+  {
+-   "kind": "ok",
+-   "value": {
+-     "messageId": "0b6f3c8e-2f4a-4c1d-9e7b-5a6d8c9e0f12",
+-     "questionId": "msg-1:condition:0",
+-     "reply": "temporary",
+-     "text": "Just today",
+-   },
++   "error": "Something went wrong. Please try again.",
++   "kind": "invalid",
+  }
+ ❯ src/server/chat/action-input.test.ts:49:71
+     47|   it("accepts temporary and recurring for a condition question", () =>…
+     48|     const condition = { label: "Just today", messageId: MESSAGE_ID, qu…
+     49|     expect(parseQuestionAnswer({ ...condition, reply: "temporary" })).…
+       |                                                                       ^
+     50|       kind: "ok",
+     51|       value: { text: "Just today", messageId: MESSAGE_ID, questionId: …
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+ Test Files  1 failed | 36 passed (37)
+      Tests  1 failed | 462 passed (463)
+exit code: 1
+
