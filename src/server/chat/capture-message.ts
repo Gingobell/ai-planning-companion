@@ -27,6 +27,8 @@ import {
   replyPrompt,
   replySchema,
   replySystemPrompt,
+  type NoFit,
+  type NoFitAlternative,
   type ReplyFacts,
   type ReplyQuestion,
 } from "@/server/chat/reply-schema";
@@ -123,6 +125,30 @@ function templateQuestion(question: ReplyQuestion): string {
   }
 }
 
+const ALTERNATIVE_WORDING: Record<NoFitAlternative, string> = {
+  "shorter session": "take the shorter session I suggest",
+  "more working hours": "add working hours",
+  "a new date you set": "set a new date yourself",
+  "cancel the task": "cancel the task",
+};
+
+// "a", "a or b", "a, b or c".
+function eitherOf(parts: string[]): string {
+  return parts.length <= 1 ? parts.join("") : `${parts.slice(0, -1).join(", ")} or ${parts.at(-1)}`;
+}
+
+// Why the work does not fit, then what the user may choose; the deadline stays as it is (PRD US-02).
+function templateNoFit(entry: NoFit): string {
+  const conflict =
+    entry.reason === "deadline passed"
+      ? `The deadline of "${entry.task}", ${entry.due}, has passed, so I did not plan a block.`
+      : `"${entry.task}" needs ${entry.needed}, but ${
+          entry.longestFree === undefined ? "there is no free time" : `only ${entry.longestFree} is free`
+        } in your working hours before its deadline, ${entry.due}.`;
+  const choices = eitherOf(entry.alternatives.map((alternative) => ALTERNATIVE_WORDING[alternative]));
+  return `${conflict} I did not change the deadline; you can ${choices}.`;
+}
+
 // The template reply, used when the model cannot word it. Built from the same facts the model gets.
 function templateReply(facts: ReplyFacts): { reply: string; questions: string[]; answerOptions?: string[] } {
   const items = [
@@ -150,11 +176,7 @@ function templateReply(facts: ReplyFacts): { reply: string; questions: string[];
     ...facts.blocksBooked.map(({ task, when }) => `Booked "${task}" for ${when}.`),
     ...facts.blocksNotBooked.map(({ task, when, reason }) => `I could not book "${task}" for ${when}: ${reason}.`),
     ...facts.blocksProposed.map(({ task, when }) => `I suggest working on "${task}" ${when}.`),
-    ...facts.noFit.map(({ task, reason }) =>
-      reason === "deadline passed"
-        ? `The deadline of "${task}" has passed, so I did not plan a block.`
-        : `"${task}" does not fit in your working hours before its deadline.`,
-    ),
+    ...facts.noFit.map(templateNoFit),
   ];
   const questions = facts.questions.map(templateQuestion);
   return { reply: [...confirmations, ...questions].join(" "), questions };
@@ -499,19 +521,21 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
               reason: notBooked.reason === "started" ? "it has already started" : "something else is now at that time",
             },
           ],
-    noFit: steps.flatMap((step) =>
-      step.kind === "no-fit"
-        ? [
+    noFit: steps.flatMap((step): NoFit[] => {
+      if (step.kind !== "no-fit" || step.task.deadline === undefined) return [];
+      const conflict = { task: step.task.title, due: due(step.task.deadline.at) };
+      return step.reason === "deadline-passed"
+        ? [{ ...conflict, reason: "deadline passed", alternatives: ["a new date you set", "cancel the task"] }]
+        : [
             {
-              task: step.task.title,
-              reason:
-                step.reason === "deadline-passed"
-                  ? ("deadline passed" as const)
-                  : ("no free time before the deadline" as const),
+              ...conflict,
+              reason: "no free time before the deadline",
+              needed: describeMinutes(step.neededMinutes),
+              ...(step.longestFreeMinutes === 0 ? {} : { longestFree: describeMinutes(step.longestFreeMinutes) }),
+              alternatives: ["more working hours", "a new date you set"],
             },
-          ]
-        : [],
-    ),
+          ];
+    }),
     questions: asked.map(questionOf),
   };
   const phrased = await phraseReply(model, facts);

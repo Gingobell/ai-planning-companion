@@ -6,6 +6,21 @@ export type ReplyQuestion =
   | { topic: "effort"; task: string; suggestedEstimate?: string }
   | { topic: "availability"; task: string };
 
+// What the user may choose when work does not fit; the assistant offers these and applies none of them.
+export type NoFitAlternative = "shorter session" | "more working hours" | "a new date you set" | "cancel the task";
+
+export type NoFit =
+  | { task: string; due: string; reason: "deadline passed"; alternatives: NoFitAlternative[] }
+  | {
+      task: string;
+      due: string;
+      reason: "no free time before the deadline";
+      needed: string;
+      // Missing when no time at all is free before the deadline.
+      longestFree?: string;
+      alternatives: NoFitAlternative[];
+    };
+
 // Only structured facts that were already saved or decided; the model words them and adds nothing.
 export interface ReplyFacts {
   userMessage: string;
@@ -18,8 +33,9 @@ export interface ReplyFacts {
   blocksBooked: { task: string; when: string }[];
   // The user pressed Accept, but the time was no longer free; a new proposal may follow in blocksProposed.
   blocksNotBooked: { task: string; when: string; reason: string }[];
-  // Tasks with a deadline for which no block fits in the user's working hours before it.
-  noFit: { task: string; reason: "deadline passed" | "no free time before the deadline" }[];
+  // Tasks with a deadline for which the whole estimate does not fit in the user's working hours before it, with
+  // the facts that explain why and what the user may choose instead. The deadline itself never changes.
+  noFit: NoFit[];
   questions: ReplyQuestion[];
 }
 
@@ -43,7 +59,9 @@ export function replySystemPrompt(): string {
     "Confirm only what saved, deadlinesSet, estimatesSet, workingHoursSet, blocksProposed, blocksBooked,",
     "blocksNotBooked and noFit contain, keeping titles, dates, times and durations as given; add no other facts, and",
     "never suggest a date or duration that the facts do not give. Present a proposed block as",
-    "a suggestion the user can accept, and a noFit entry as a conflict to discuss, without changing the deadline.",
+    "a suggestion the user can accept. Explain each noFit entry as a conflict with its facts: the deadline passed, or",
+    "the time needed against the longest free time (no free time when longestFree is missing); then offer only its",
+    "alternatives, as the user's choice. Keep every deadline as given: never suggest or set a deadline.",
     "A blocksNotBooked entry means the user accepted that time but it was no longer free: say it was not booked and",
     "why, before any new proposal.",
     "Then ask each entry of questions in order. deadline: without suggestedTarget, ask when the task is due and",
