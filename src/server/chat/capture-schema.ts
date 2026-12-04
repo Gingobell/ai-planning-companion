@@ -45,6 +45,14 @@ export const captureExtractionSchema = z.object({
           .min(0)
           .optional()
           .describe("Tasks only: index in items of the goal this task serves, if the message links them"),
+        preferenceIndex: z
+          .number()
+          .int()
+          .min(0)
+          .optional()
+          .describe(
+            "Tasks only: number of the confirmed preference that covers this kind of work, if one clearly does",
+          ),
         deadline: localDateTime
           .extend({
             statedByUser: z.boolean().describe("True only if the user gave this date; false for any guess"),
@@ -172,6 +180,8 @@ export function captureSystemPrompt(): string {
     "a condition such as poor sleep or low energy without saying whether it keeps happening, add it to conditions",
     "with one concrete preference you would suggest if it does; never turn it into a preference yourself.",
     "Answer a condition question only when the user says whether it is only for now or keeps happening.",
+    "If the prompt lists confirmed preferences, set preferenceIndex on a task only when that preference clearly",
+    "covers the task's kind of work.",
   ].join(" ");
 }
 
@@ -210,8 +220,10 @@ export function capturePrompt(
   localNow: string,
   timeZone: string,
   openQuestions: OpenQuestionPrompt[] = [],
+  preferences: string[] = [],
 ): string {
-  const questions = openQuestions.map((question, index) => `${index}. ${questionLine(question)}`);
-  const listed = questions.length === 0 ? "" : `\nOpen questions:\n${questions.join("\n")}`;
-  return `Current local date and time: ${localNow} (${timeZone}).${listed}\nMessage: ${text}`;
+  const numbered = (lines: string[]) => lines.map((line, index) => `${index}. ${line}`).join("\n");
+  const questions = openQuestions.length === 0 ? "" : `\nOpen questions:\n${numbered(openQuestions.map(questionLine))}`;
+  const confirmed = preferences.length === 0 ? "" : `\nConfirmed preferences:\n${numbered(preferences)}`;
+  return `Current local date and time: ${localNow} (${timeZone}).${questions}${confirmed}\nMessage: ${text}`;
 }

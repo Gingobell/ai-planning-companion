@@ -111,6 +111,9 @@ export function planCapture(extraction: CaptureExtraction, context: CaptureConte
   const tasks = items.flatMap((item, index): Task[] => {
     if (item.kind !== "task") return [];
     const goalId = goalIdAt(item.goalIndex);
+    // A link counts only when it points at one of the confirmed preferences the model was shown.
+    const preferenceScope =
+      item.preferenceIndex === undefined ? undefined : context.preferenceScopes?.[item.preferenceIndex];
     return [
       {
         id: itemId(context, "task", index),
@@ -125,6 +128,7 @@ export function planCapture(extraction: CaptureExtraction, context: CaptureConte
         status: "not-started",
         remindersEnabled: false,
         acceptance: "accepted",
+        ...(preferenceScope === undefined ? {} : { preferenceScope }),
       },
     ];
   });

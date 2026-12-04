@@ -27,6 +27,7 @@ import {
   nextSchedulingSteps,
   type SchedulingStep,
 } from "@/domain/scheduling/next-steps";
+import { preferredWindowsFor } from "@/domain/scheduling/preferred-windows";
 import type { SaveResult } from "@/domain/repositories";
 import type { ScopedRepositories } from "@/data/scoped-repositories";
 import { generateValidated, type LanguageModel, type ValidatedResult } from "@/llm/language-model";
@@ -336,6 +337,8 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
     kind: "ok",
     value: { items: [], answers },
   });
+  // Only confirmed preferences are shown to the model to link new tasks to (PRD Section 6).
+  const confirmed = (await repos.preferences.list()).filter((preference) => preference.status === "confirmed");
   const extraction: ValidatedResult<CaptureExtractionOutput> =
     input.blockChoice !== undefined
       ? exact([])
@@ -361,6 +364,13 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
                     ? {}
                     : { proposal: describePreference(question.proposedPreference) }),
                 })),
+                confirmed.map(
+                  (preference) =>
+                    `${preference.description} (applies to: ${preference.scope})` +
+                    (preference.preferredWindow === undefined
+                      ? ""
+                      : `, ${preference.preferredWindow.start} to ${preference.preferredWindow.end}`),
+                ),
               ),
             },
             captureExtractionSchema,
@@ -368,7 +378,12 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
   if (extraction.kind === "unavailable") return { kind: "model-unavailable" };
   if (extraction.kind === "invalid-output") return { kind: "model-invalid-output" };
 
-  const plan = planCapture(extraction.value, { userId, messageId, timeZone });
+  const plan = planCapture(extraction.value, {
+    userId,
+    messageId,
+    timeZone,
+    preferenceScopes: confirmed.map((preference) => preference.scope),
+  });
   // Goals first, so a task's goal exists before the task that points at it. A record that already
   // exists (an earlier attempt stopped before the reply) is kept as it is. These saves are not one
   // transaction; if one fails, a resend of the same message finishes the rest.
@@ -521,6 +536,8 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
     now: rejected === undefined ? now : laterThan(now, rejected.end),
     limit: MAX_QUESTIONS_PER_REPLY - askedDeadlines.length - otherFollowUps.length,
     ...(rejected === undefined ? {} : { rejected: [rejected] }),
+    // Read after this message's preference changes were saved, so they apply at once.
+    preferredWindows: preferredWindowsFor(candidates, await repos.preferences.list()),
   });
 
   // Proposed blocks are saved before the reply, like questions (they wait for Accept).
