@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { ExtractedItem } from "@/domain/capture/plan-capture";
+import type { Preference } from "@/domain/records";
 import type { DeadlineAnswer } from "@/domain/clarification/deadline-questions";
 import { createPostgresRepositories } from "@/data/postgres/repositories";
 import { createTestDb } from "@/data/postgres/test-db";
@@ -1054,5 +1055,71 @@ describe("captureMessage: answering a condition question (#20)", () => {
     expect(outcome.kind === "captured" && outcome.reply).toBe(
       'I did not save "Focused work in the afternoon, 13:00 to 17:00", because you removed or corrected it before.',
     );
+  });
+});
+
+describe("captureMessage: confirmed preferences guide later plans (#21)", () => {
+  const INTERVIEW_ID = "msg-1:task:0";
+  const evening = {
+    description: "Interview practice in the evening",
+    scope: "interview practice",
+    preferredWindow: { start: "18:00", end: "21:00" },
+  };
+  const interview: ExtractedItem = {
+    kind: "task",
+    title: "Practice a mock interview",
+    category: "Career",
+    deadline: { localDate: "2026-11-27", localTime: "23:59", statedByUser: true },
+    estimate: { minutes: 60, statedByUser: true },
+  };
+  const WEEKDAYS_9_TO_22 = Object.fromEntries([1, 2, 3, 4, 5].map((day) => [day, [{ start: "09:00", end: "22:00" }]]));
+
+  async function savePreference(id: string, fields: object, status: Preference["status"] = "confirmed") {
+    await repos.preferences.save({
+      id,
+      userId: ALICE,
+      version: 0,
+      ...evening,
+      ...fields,
+      status,
+      source: "user-stated",
+    });
+  }
+
+  beforeEach(async () => {
+    await setAvailability(WEEKDAYS_9_TO_22);
+  });
+
+  it("U1: lists confirmed preferences for the model and places a linked task in the evening", async () => {
+    await savePreference("pref-evening", {});
+    const { run, requests } = capture(
+      "Practice a mock interview, 1 hour, due Friday.",
+      extracted({ ...interview, preferenceIndex: 0 }),
+      NO_PHRASING,
+    );
+    await run();
+
+    expect(requests[0]?.prompt).toContain(
+      "Confirmed preferences:\n0. Interview practice in the evening (applies to: interview practice), 18:00 to 21:00",
+    );
+    expect(await repos.tasks.get(INTERVIEW_ID)).toMatchObject({ preferenceScope: "interview practice" });
+    // Tuesday 18:00 to 19:00 in Los Angeles, although 10:00 is free now.
+    expect(await repos.timeBlocks.list()).toEqual([
+      expect.objectContaining({ start: "2026-11-25T02:00:00Z", end: "2026-11-25T03:00:00Z", status: "proposed" }),
+    ]);
+  });
+
+  it("U1: a confirmed 'all' preference applies to a task the model linked to none", async () => {
+    await savePreference("pref-all", {
+      description: "Afternoons for everything",
+      scope: "all",
+      preferredWindow: { start: "13:00", end: "17:00" },
+    });
+    await capture("Practice a mock interview, 1 hour, due Friday.", extracted(interview), NO_PHRASING).run();
+
+    // Tuesday 13:00 to 14:00 in Los Angeles.
+    expect(await repos.timeBlocks.list()).toEqual([
+      expect.objectContaining({ start: "2026-11-24T21:00:00Z", end: "2026-11-24T22:00:00Z" }),
+    ]);
   });
 });

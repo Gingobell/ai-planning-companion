@@ -137,3 +137,41 @@ $ npx vitest run
       Tests  446 passed (446)
 exit code: 0
 
+Note for cycle 4 red: the guard case "ignores an index outside the listed preferences, or a link when no preferences were listed" passes during red (it checks that nothing is set); the other six cases fail on the missing behavior.
+
+=== Cycle 4 U1 red (a linked confirmed preference places the task in its window) ===
+Time: 2026-12-04 14:14 PST
+Base commit: c31df58
+$ npx vitest run
+    1103|       "Confirmed preferences:\n0. Interview practice in the evening (a…
+    1104|     );
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+ FAIL  src/server/chat/capture-message.test.ts > captureMessage: confirmed preferences guide later plans (#21) > U1: a confirmed 'all' preference applies to a task the model linked to none
+AssertionError: expected [ { id: 'msg-1:task:0:block', …(6) } ] to deeply equal [ ObjectContaining{…} ]
+- Expected
++ Received
+  [
+    {
+-     "end": "2026-11-24T22:00:00Z",
+-     "start": "2026-11-24T21:00:00Z",
++     "end": "2026-11-24T19:00:00Z",
++     "id": "msg-1:task:0:block",
++     "start": "2026-11-24T18:00:00Z",
++     "status": "proposed",
++     "taskId": "msg-1:task:0",
++     "userId": "user-alice",
++     "version": 1,
+    },
+  ]
+ ❯ src/server/chat/capture-message.test.ts:1121:43
+    1119|
+    1120|     // Tuesday 13:00 to 14:00 in Los Angeles.
+    1121|     expect(await repos.timeBlocks.list()).toEqual([
+       |                                           ^
+    1122|       expect.objectContaining({ start: "2026-11-24T21:00:00Z", end: "2…
+    1123|     ]);
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+ Test Files  3 failed | 34 passed (37)
+      Tests  6 failed | 447 passed (453)
+exit code: 1
+

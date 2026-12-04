@@ -24,6 +24,8 @@ export interface ExtractedItem {
   deadline?: ExtractedDeadline;
   // How long the task takes, in minutes; saved only when the user said it.
   estimate?: { minutes: number; statedByUser: boolean };
+  // Tasks only: position in CaptureContext.preferenceScopes of the confirmed preference that applies.
+  preferenceIndex?: number;
 }
 
 export interface CaptureExtraction {
@@ -34,6 +36,8 @@ export interface CaptureContext {
   userId: Id;
   messageId: Id;
   timeZone: string;
+  // Scopes of the user's confirmed preferences, in the order the model saw them.
+  preferenceScopes?: string[];
 }
 
 export interface CapturePlan {
