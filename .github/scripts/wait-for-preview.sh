@@ -14,8 +14,16 @@ api="https://api.vercel.com/v6/deployments?projectId=${VERCEL_PROJECT_ID}&teamId
 deadline=$((SECONDS + timeout))
 
 while :; do
-  deployment="$(curl -fsS -H "Authorization: Bearer ${VERCEL_TOKEN}" "$api" |
-    jq -c --arg sha "$SHA" '[.deployments[] | select(.meta.githubCommitSha == $sha)] | first // empty')"
+  response="$(curl -sS -w '\n%{http_code}' -H "Authorization: Bearer ${VERCEL_TOKEN}" "$api")"
+  status="${response##*$'\n'}"
+  body="${response%$'\n'*}"
+  if [ "$status" != 200 ]; then
+    # Vercel explains a refusal (such as a token without access to this team) in error.message.
+    echo "::error::The Vercel API answered ${status}: $(jq -r '.error.message // "no message"' <<< "$body" 2> /dev/null)"
+    exit 1
+  fi
+  deployment="$(jq -c --arg sha "$SHA" '[.deployments[] | select(.meta.githubCommitSha == $sha)] | first // empty' \
+    <<< "$body")"
   state=NOT_FOUND
   if [ -n "$deployment" ]; then state="$(jq -r '.state // .readyState // "UNKNOWN"' <<< "$deployment")"; fi
   case "$state" in

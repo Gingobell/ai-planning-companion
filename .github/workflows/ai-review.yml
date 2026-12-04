@@ -1,11 +1,11 @@
 name: AI review
 
-# One automated C.L.E.A.R. review per pull request (#26), when it opens or leaves draft. Re-run the job from the
-# Actions page for a fresh review after larger changes. Fork pull requests get no secrets, so this needs a branch
-# in this repository.
+# One automated C.L.E.A.R. review per pull request (#26), when it opens or leaves draft. For a fresh review after
+# larger changes, add the label ai-review (remove it and add it again for another one). Fork pull requests get no
+# secrets, so this needs a branch in this repository.
 on:
   pull_request:
-    types: [opened, reopened, ready_for_review]
+    types: [opened, reopened, ready_for_review, labeled]
 
 permissions:
   contents: read
@@ -18,7 +18,9 @@ env:
 
 jobs:
   review:
-    if: ${{ !github.event.pull_request.draft }}
+    if: >-
+      !github.event.pull_request.draft &&
+      (github.event.action != 'labeled' || github.event.label.name == 'ai-review')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:

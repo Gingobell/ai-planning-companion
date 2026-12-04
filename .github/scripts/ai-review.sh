@@ -74,10 +74,17 @@ ${points}"
 } > "$work/input"
 
 mkdir "$work/empty"
-review="$(cd "$work/empty" && claude -p --model "$model" --tools "" --system-prompt "$system_prompt" \
-  --output-format text < "$work/input")"
+# claude prints some errors (such as a bad token) on stdout, so on failure show what it printed.
+if ! review="$(cd "$work/empty" && claude -p --model "$model" --tools "" --system-prompt "$system_prompt" \
+  --output-format text < "$work/input" 2> "$work/claude.err")"; then
+  echo "claude -p failed:" >&2
+  printf '%s\n' "$review" >&2
+  cat "$work/claude.err" >&2
+  exit 1
+fi
 if [ -z "$review" ]; then
   echo "Claude returned an empty review" >&2
+  cat "$work/claude.err" >&2
   exit 1
 fi
 post "$review"

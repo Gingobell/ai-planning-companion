@@ -17,8 +17,10 @@ case "$*" in
   *api.vercel.com*)
     n=$(( $(cat "$LOG/calls" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$LOG/calls"
     state="$(sed -n "${n}p" "$LOG/states")"; [ -n "$state" ] || state="$(tail -1 "$LOG/states")"
+    if [ "$state" = FORBIDDEN ]; then printf '%s\n403' '{"error":{"code":"forbidden","message":"Not authorized"}}'; exit 0; fi
     if [ "$state" = NONE ]; then echo '{"deployments":[{"url":"other.vercel.app","state":"READY","meta":{"githubCommitSha":"0000"}}]}'
-    else echo "{\"deployments\":[{\"url\":\"app-git-x.vercel.app\",\"state\":\"$state\",\"meta\":{\"githubCommitSha\":\"$SHA\"}}]}"; fi ;;
+    else echo "{\"deployments\":[{\"url\":\"app-git-x.vercel.app\",\"state\":\"$state\",\"meta\":{\"githubCommitSha\":\"$SHA\"}}]}"; fi
+    echo 200 ;;
   *sign-in*) echo "$*" > "$LOG/sign-in.args"; printf '%s' "$SIGN_IN_CODE" ;;
 esac
 EOF
@@ -79,6 +81,16 @@ r=ok
 [ "$status" -ne 0 ] || r="exit 0"
 grep -q "No ready preview" "$log/out" || r="no timeout message"
 check "fails when no preview is ready in time" "$r"
+
+# 5. When the Vercel API refuses the token, the stage fails and shows Vercel's reason.
+setup
+echo FORBIDDEN > "$log/states"
+run
+status=$?
+r=ok
+[ "$status" -ne 0 ] || r="exit 0"
+grep -q "answered 403: Not authorized" "$log/out" || r="reason not shown: $(cat "$log/out")"
+check "shows Vercel's reason when the API refuses" "$r"
 
 echo
 [ "$failures" -eq 0 ] && echo "all passed" || echo "$failures failed"

@@ -26,7 +26,7 @@ printf '%s\n' "$@" > "$LOG/claude.args"
 pwd > "$LOG/claude.cwd"
 env | grep -E "^(ANTHROPIC_API_KEY|CLAUDE_CODE_OAUTH_TOKEN)=" | sort > "$LOG/claude.env"
 cat > "$LOG/claude.stdin"
-[ -n "${FAKE_CLAUDE_FAILS:-}" ] && exit 1
+[ -n "${FAKE_CLAUDE_FAILS:-}" ] && { echo "Invalid API key"; exit 1; }
 printf '%s' "$FAKE_REVIEW"
 EOF
   chmod +x "$log/bin/gh" "$log/bin/claude"
@@ -97,7 +97,8 @@ status=$?
 r=ok
 [ "$status" -ne 0 ] || r="exit 0"
 [ -f "$log/comment.md" ] && r="a comment was posted"
-check "fails without posting when Claude fails" "$r"
+has "$log/out" "Invalid API key" || r="claude's error not shown"
+check "fails without posting when Claude fails, and shows its error" "$r"
 
 setup
 FAKE_DIFF="d" FAKE_REVIEW="" run
