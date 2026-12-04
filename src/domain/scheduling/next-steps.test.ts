@@ -176,6 +176,35 @@ describe("nextSchedulingSteps: what to ask or propose once a task has a deadline
     });
   });
 
+  describe("a preferred time of day (#14; which preference applies to a task is chosen in #21)", () => {
+    const evening = { start: "18:00", end: "21:00" };
+
+    it("proposes a slot inside the preferred window when one fits, and flags nothing", () => {
+      const steps = nextSchedulingSteps(input({ preferredWindows: { t1: { start: "10:00", end: "12:00" } } }));
+      expect(steps).toEqual([
+        { kind: "propose", task: task("t1"), block: proposed("t1", "2026-11-30T18:00:00Z", "2026-11-30T19:00:00Z") },
+      ]);
+    });
+
+    it("says the preference could not be met when no slot inside it fits before the deadline", () => {
+      expect(nextSchedulingSteps(input({ preferredWindows: { t1: evening } }))).toEqual([
+        {
+          kind: "propose",
+          task: task("t1"),
+          block: proposed("t1", "2026-11-30T17:00:00Z", "2026-11-30T18:00:00Z"),
+          preferenceNotMet: evening,
+        },
+      ]);
+    });
+
+    it("says so on a shorter session too", () => {
+      const tight = task("t1", { deadline: { at: "2026-11-30T18:30:00Z", source: "external" }, estimatedMinutes: 120 });
+      expect(nextSchedulingSteps(input({ tasks: [tight], preferredWindows: { t1: evening } }))).toEqual([
+        expect.objectContaining({ kind: "propose-shorter", preferenceNotMet: evening }),
+      ]);
+    });
+  });
+
   it("adds at most the questions and proposals the reply still has room for", () => {
     const tasks = [task("t1"), task("t2"), task("t3")];
     expect(nextSchedulingSteps(input({ tasks, limit: 1 })).map((step) => step.task.id)).toEqual(["t1"]);

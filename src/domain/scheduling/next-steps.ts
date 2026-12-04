@@ -1,15 +1,25 @@
 import { Temporal } from "temporal-polyfill";
 import { recommendTimeBlock } from "@/domain/scheduling/recommend-time-block";
-import type { FixedCommitment, OpenQuestion, Task, TimeBlock, TimeInterval, User } from "@/domain/records";
+import type {
+  FixedCommitment,
+  Id,
+  LocalWindow,
+  OpenQuestion,
+  Task,
+  TimeBlock,
+  TimeInterval,
+  User,
+} from "@/domain/records";
 
 // What the assistant does next for a task that has a deadline: ask how long it takes, ask when the user
 // usually works, propose a time block, or say that nothing fits before the deadline.
 export type SchedulingStep =
   | { kind: "ask-effort"; task: Task }
   | { kind: "ask-availability"; task: Task }
-  | { kind: "propose"; task: Task; block: TimeBlock }
+  // preferenceNotMet is the task's preferred time of day when no slot inside it fits before the deadline.
+  | { kind: "propose"; task: Task; block: TimeBlock; preferenceNotMet?: LocalWindow }
   // The whole estimate does not fit before the deadline, so the longest free stretch is offered as one session.
-  | { kind: "propose-shorter"; task: Task; block: TimeBlock; neededMinutes: number }
+  | { kind: "propose-shorter"; task: Task; block: TimeBlock; neededMinutes: number; preferenceNotMet?: LocalWindow }
   | { kind: "no-fit"; task: Task; reason: "deadline-passed" }
   | { kind: "no-fit"; task: Task; reason: "no-free-slot"; neededMinutes: number; longestFreeMinutes: number };
 
@@ -25,6 +35,8 @@ export interface NextSchedulingStepsInput {
   limit: number;
   // Slots the user turned down ("Another time"), kept free for this proposal.
   rejected?: TimeInterval[];
+  // The preferred time of day for a task, by task id; tried first, never over commitments or the deadline.
+  preferredWindows?: Partial<Record<Id, LocalWindow>>;
 }
 
 export const blockId = (taskId: string): string => `${taskId}:block`;
