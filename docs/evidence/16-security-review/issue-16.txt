@@ -1,0 +1,54 @@
+Third real run of the security-reviewer sub-agent (#41, course security gate 3)
+
+Date: 2026-12-04
+Target: branch feat/direct-editing (issue #16, direct editing of tasks and time blocks with undo), before its
+pull request, against origin/main at 39906e3, branch head 133033c
+How: the security-reviewer sub-agent from .claude/agents/ (merged in #77), read-only, with git diff, file reads
+and npm audit (about 18 tool uses, under 3 minutes). The report below is condensed from its output; the
+findings and the checked areas are unchanged.
+
+== Report ==
+
+Verdict: findings: 3, all low. No cross-account access.
+
+[low] A04: src/server/editing/apply.ts (through replanReminders in src/server/preferences/apply.ts): a block
+moved back to an earlier time (move, then Undo) gets no reminder at that time again. The reminder id is
+`${userId}:${deliveryKey}` and the key includes the start, so the old, canceled reminder still holds the id; the
+new save returns a conflict, which replanReminders skips without an error. planReminders already says a block
+moved back should be reminded again. This branch is the first way to move a block back. Fix: when the save
+conflicts with a canceled reminder, save it as pending on its current version; add a test that moves and undoes.
+The code belongs to Sihui (#31).
+
+[low] A04: src/server/editing/apply.ts: removing a block checked the version when it was read, but the delete
+itself did not (Repository.remove deleted by user and id only). A change saved by another page between the read
+and the delete was removed, and Undo would later restore the older version. Own data only. Fix: a remove that
+takes the version, and the edit reports it was not saved when nothing was removed.
+
+[low] A04/A09 (data minimization): every edit stored full snapshots of the records in plan_edits forever, though
+only the latest can be undone, and undo read every row. A signed-in script calling editTaskAction in a loop (no
+model call, no rate limit) could grow the table on the shared free database. Fix: keep only the latest edit per
+user.
+
+Checked with no findings: A01 (every action parses its arguments with zod, then reads the user through
+getCurrentUser(); ids are read through the scoped repositories; goalId is matched against the user's own goals;
+plan_edits rows are scoped by user_id with an on delete cascade foreign key), A03 (strict schemas refuse status,
+userId and id; versions are integers of at least 1; instants are checked with Temporal and at most 64
+characters; text at most 200; queries are parameterized; no model call on this path), A04 otherwise (deadlines
+are never invented, moving a block never changes the task, conflicts are explained, undo marks the edit first
+with a version check so a double press restores once, several writes are reverted on failure), A02/A08 (no
+secrets or local paths; migration 0005 only adds a table, a foreign key and an index), A05/A06 (no dependency,
+.claude/, .github/ or .mcp.json changes), A07/A09 (no logging; errors name only the user's own titles and times),
+A10 (no server-side fetches).
+
+Not checked: npm audit (no output, likely no network; no dependency changes), the Today, Week and Goals pages
+that will call these actions (not built yet), getCurrentUser() and src/proxy.ts (unchanged), Vercel and Neon
+settings.
+
+== What happened next ==
+
+All three findings were confirmed by reading the code. Gin decided: fix the second and third on this branch,
+and hand the first to Sihui, who owns the reminder code.
+- Versioned remove: red 0633067, green ef161c9. Repository.remove takes an optional version and says whether it
+  removed a record, in both implementations and the contract suite.
+- Keep only the latest edit: red b42d0c4, green 70c4432.
+- Reminders after moving a block back: described for Sihui, to be fixed in her reminder code.

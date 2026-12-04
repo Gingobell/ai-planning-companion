@@ -312,3 +312,6 @@ $ npx vitest run
       Tests  408 passed (408)
 exit code: 0
 
+Cycle 6 security review fix, versioned remove: red 0633067, green ef161c9.
+Cycle 7 security review fix, keep only the latest edit: red b42d0c4, green 70c4432.
+Cycles 6 and 7 come from the security-reviewer run on this branch, recorded in docs/evidence/16-security-review/issue-16.txt.
