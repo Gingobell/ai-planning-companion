@@ -77,3 +77,40 @@ The runs exposed two problems, fixed before the push:
 1. "Already discussed" was keyed on the commit, so any new commit paused the push again; it now compares the findings.
 2. A command that only wrote text mentioning the push command was paused too; the hook now matches only a command
    that starts with it (at the start of a line or after ; && || | or a parenthesis).
+
+=== PreToolUse pre-push-sync.sh, wrong branch in a worktree session (2026-12-04) ===
+Real run: a worktree session on claude/explain-conflicts-8cfa22 ran
+"git push -u origin HEAD:feat/explain-conflicts". The hook paused with "before pushing main: main has 21
+commit(s) this branch does not have", although "git log HEAD..origin/main" was empty in the worktree.
+Cause, found by reading the hook and the main checkout:
+1. The hook ran "cd $CLAUDE_PROJECT_DIR". In a worktree session that is the main checkout, which had a local
+   main 21 commits behind origin/main checked out.
+2. The refspec was cut at ":" to "HEAD", "refs/heads/HEAD" does not exist, so the hook fell back to the
+   checked-out branch of that directory: main.
+3. Own-PR filtering and the "already discussed" fingerprint used that local name, not the pushed destination.
+Fix: the hook now changes to the hook input's cwd (the session's directory), takes the pushed commit from the
+refspec's source (x, x:feat/y, HEAD:feat/y; HEAD when there is none), compares that commit with origin/main,
+and names the source and destination in its message. A delete push (":x", --delete) passes unchecked.
+
+Test: .claude/hooks/pre-push-sync.test.sh builds throwaway repositories in the same layout (CLAUDE_PROJECT_DIR
+is a main checkout whose local main is 2 commits behind origin/main, the session is a worktree cut from
+origin/main) with a fake gh, so it needs no network.
+Before the fix (hook from 54f93fe), 5 of 10 cases failed:
+  FAIL HEAD:<name> from an up-to-date worktree passes: exit 2, expected 0
+       Push paused once ... before pushing main:
+       - main has 2 commit(s) this branch does not have.
+  FAIL a stale <branch>:<name> pauses and names both: exit 2, expected 2 with "before pushing old-branch to feat/old:"
+  FAIL the stale branch is compared with origin/main: exit 0, expected 2 with "main has 2 commit(s) ..."
+  FAIL checkout then push checks the named branch: exit 0, expected 2 with "before pushing old-branch to old-branch:"
+  FAIL the main checkout pushing HEAD:<name> names HEAD and the destination: exit 2, expected 2 with
+       "before pushing HEAD (main) to feat/from-main:"
+  5 failed
+After the fix: all 10 cases "ok", "all passed", exit 0.
+
+The same command on the real repository, from this fix's worktree (at origin/main, 54f93fe), with
+CLAUDE_PROJECT_DIR set to the main checkout and the "already discussed" marker set aside and restored:
+  old hook -> "before pushing main:" / "- main has 21 commit(s) this branch does not have." (plus the open PRs)
+  new hook -> "before pushing HEAD (claude/modest-leakey-490571) to feat/explain-conflicts:" followed only by
+              the five open PRs by BeautySharon (#78, #81-#84), each "No shared files."
+Note: in a worktree session the hook script itself is read from the main checkout ($CLAUDE_PROJECT_DIR), so the
+fix takes effect there only after main is updated in the main checkout.
