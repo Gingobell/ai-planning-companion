@@ -7,7 +7,7 @@ import type { ApplyResult } from "@/server/preferences/apply";
 // Shared controls for the preferences page, using DESIGN.md control sizes (section 6) and tokens only.
 
 const button =
-  "inline-flex h-control-sm items-center justify-center self-center rounded-md px-pad-sm text-control leading-none font-semibold shadow-raised active:translate-y-px active:shadow-inset disabled:opacity-60";
+  "inline-flex h-control-sm items-center justify-center rounded-md px-pad-sm text-control leading-none font-semibold shadow-raised active:translate-y-px active:shadow-inset disabled:opacity-60";
 
 export const buttonStyles = {
   primary: `${button} bg-accent text-on-accent`,
@@ -32,11 +32,14 @@ export function ActionButton({
   children,
   variant = "neutral",
   label,
+  pressed,
 }: {
   action: () => Promise<ApplyResult>;
   children: ReactNode;
   variant?: keyof typeof buttonStyles;
   label?: string;
+  // For on/off switches, so a screen reader hears the state as well as the name (#79).
+  pressed?: boolean;
 }) {
   const [result, setResult] = useState<ApplyResult | null>(null);
   const [pending, startTransition] = useTransition();
@@ -45,6 +48,7 @@ export function ActionButton({
       <button
         type="button"
         aria-label={label}
+        aria-pressed={pressed}
         disabled={pending}
         onClick={() => startTransition(async () => setResult(await action()))}
         className={buttonStyles[variant]}
@@ -83,7 +87,9 @@ export function ActionForm({
     });
   }
   return (
-    <form onSubmit={submit} aria-label={ariaLabel} className="flex flex-col gap-s2">
+    // noValidate: the server checks every field and answers in words, which the browser's own bubble does not
+    // reliably show; an empty check-in time gave no visible message (#79).
+    <form onSubmit={submit} aria-label={ariaLabel} noValidate className="flex flex-col gap-s2">
       <div className="flex flex-wrap items-end gap-s2">
         {children}
         <button type="submit" disabled={pending} className={buttonStyles.primary}>
