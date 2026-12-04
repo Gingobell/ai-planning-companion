@@ -45,3 +45,40 @@ $ npx vitest run
       Tests  351 passed (351)
 exit code: 0
 
+=== Cycle 2 G2 reject red ===
+Time: 2026-12-04 00:10 PST
+Base commit: 82fdad1
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ ❯ src/domain/progress/step-acceptance.test.ts (4 tests | 2 failed) 5ms
+       × tells the caller to delete a proposed step, since it was never the user's own record 2ms
+       × refuses to reject a step the user already accepted 0ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  src/domain/progress/step-acceptance.test.ts > rejectStep > G2: the user rejects a proposed step > tells the caller to delete a proposed step, since it was never the user's own record
+Error: not implemented
+ ❯ rejectStep src/domain/progress/step-acceptance.ts:14:9
+     12| export function rejectStep(task: Task): RejectStepResult {
+     13|   void task;
+     14|   throw new Error("not implemented");
+       |         ^
+     15| }
+     16|
+ ❯ src/domain/progress/step-acceptance.test.ts:35:14
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+ FAIL  src/domain/progress/step-acceptance.test.ts > rejectStep > G2: the user rejects a proposed step > refuses to reject a step the user already accepted
+Error: not implemented
+ ❯ rejectStep src/domain/progress/step-acceptance.ts:14:9
+     12| export function rejectStep(task: Task): RejectStepResult {
+     13|   void task;
+     14|   throw new Error("not implemented");
+       |         ^
+     15| }
+     16|
+ ❯ src/domain/progress/step-acceptance.test.ts:39:14
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+ Test Files  1 failed | 30 passed (31)
+      Tests  2 failed | 351 passed (353)
+exit code: 1
+
+Note: in cycle 2 the test import was edited before the stub existed, so the editor briefly reported "has no exported member rejectStep". Same class of noise as skill v2 item 1; for v3, add the stub before importing it in the test.
+

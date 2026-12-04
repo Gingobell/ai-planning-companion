@@ -6,3 +6,10 @@ export function acceptStep(task: Task): AcceptStepResult {
   if (task.acceptance === "accepted") return { kind: "unchanged", task };
   return { kind: "accepted", task: { ...task, acceptance: "accepted" } };
 }
+
+export type RejectStepResult = { kind: "delete"; taskId: Task["id"] } | { kind: "refused"; reason: "already-accepted" };
+
+export function rejectStep(task: Task): RejectStepResult {
+  void task;
+  throw new Error("not implemented");
+}
