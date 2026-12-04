@@ -45,3 +45,39 @@ $ npx vitest run
       Tests  437 passed (437)
 exit code: 0
 
+=== Cycle 2 L2 red (a condition is asked about, a stated preference is saved) ===
+Time: 2026-12-04 14:08 PST
+Base commit: e5c72ef
+$ npx vitest run
+- [
+-   "msg-1:preference:0",
+- ]
++ []
+ ❯ src/server/chat/capture-message.test.ts:918:63
+    916|     ]).result;
+    917|
+    918|     expect((await repos.preferences.list()).map((p) => p.id)).toEqual(…
+       |                                                               ^
+    919|   });
+    920|
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+ FAIL  src/server/chat/capture-message.test.ts > captureMessage: learning preferences in chat (#20) > L2: condition questions count toward the two questions per reply
+AssertionError: expected [ 'msg-1:task:0:deadline' ] to deeply equal [ 'msg-1:task:0:deadline', …(1) ]
+- Expected
++ Received
+  [
+    "msg-1:task:0:deadline",
+-   "msg-1:condition:0",
+  ]
+ ❯ src/server/chat/capture-message.test.ts:935:72
+    933|     await run();
+    934|
+    935|     expect((await repos.openQuestions.list()).map((q) => q.id).sort())…
+       |                                                                        ^
+    936|   });
+    937| });
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+ Test Files  1 failed | 35 passed (36)
+      Tests  4 failed | 437 passed (441)
+exit code: 1
+

@@ -834,3 +834,104 @@ describe("templateReply: a preferred time that cannot be met is said, not ignore
     expect(replySystemPrompt()).toContain("Only for a blocksProposed entry that has preferenceNotMet");
   });
 });
+
+describe("captureMessage: learning preferences in chat (#20)", () => {
+  const afternoon = {
+    description: "Focused work in the afternoon",
+    scope: "focused work",
+    preferredWindow: { start: "13:00", end: "17:00" },
+  };
+  const evening = {
+    description: "Interview practice in the evening",
+    scope: "interview practice",
+    preferredWindow: { start: "18:00", end: "21:00" },
+  };
+  // Tuesday, Nov 24 ends at Wednesday 00:00 in Los Angeles, 08:00 UTC.
+  const END_OF_TODAY = "2026-11-25T08:00:00Z";
+  const replyFacts = (requests: { system: string; prompt: string }[]) =>
+    JSON.parse(requests.filter((request) => request.system === replySystemPrompt()).at(-1)?.prompt ?? "{}");
+  const learned = (value: Record<string, unknown>): GenerateJsonResult => ({
+    kind: "ok",
+    value: { items: [], ...value },
+  });
+
+  it("L2: a condition gets one question with a proposal, and no preference, context, task or block changes", async () => {
+    const { run, requests } = capture(
+      "I slept badly today.",
+      learned({ conditions: [{ description: "slept badly", proposal: afternoon }] }),
+      NO_PHRASING,
+    );
+    const result = await run();
+
+    expect(await repos.openQuestions.list()).toEqual([
+      expect.objectContaining({
+        id: "msg-1:condition:0",
+        topic: "condition",
+        status: "open",
+        condition: "slept badly",
+        conditionEndsAt: END_OF_TODAY,
+        proposedPreference: afternoon,
+        askedIn: "msg-1:reply",
+      }),
+    ]);
+    expect(await repos.preferences.list()).toEqual([]);
+    expect(await repos.temporaryContexts.list()).toEqual([]);
+    expect(await repos.tasks.list()).toEqual([]);
+    expect(await repos.timeBlocks.list()).toEqual([]);
+    expect(replyFacts(requests).questions).toEqual([
+      { topic: "condition", condition: "slept badly", proposal: "Focused work in the afternoon, 13:00 to 17:00" },
+    ]);
+    expect(result.kind === "captured" && result.reply).toBe(
+      'Is "slept badly" only for today? If it happens often, I can plan this from now on: Focused work in the afternoon, 13:00 to 17:00.',
+    );
+  });
+
+  it("L2: a preference the user states is saved at once as confirmed and said in the reply", async () => {
+    const { run, requests } = capture(
+      "I do interview practice best in the evening, 18:00 to 21:00.",
+      learned({ preferences: [evening] }),
+      NO_PHRASING,
+    );
+    const result = await run();
+
+    expect(await repos.preferences.list()).toEqual([
+      { id: "msg-1:preference:0", userId: ALICE, version: 1, ...evening, status: "confirmed", source: "user-stated" },
+    ]);
+    expect(replyFacts(requests).preferencesSaved).toEqual(["Interview practice in the evening, 18:00 to 21:00"]);
+    expect(result.kind === "captured" && result.reply).toBe(
+      "I will remember: Interview practice in the evening, 18:00 to 21:00.",
+    );
+  });
+
+  it("L2: a stated preference that equals an open one is not saved twice", async () => {
+    await send("msg-1", "I do interview practice best in the evening.", [
+      learned({ preferences: [evening] }),
+      NO_PHRASING,
+    ]).result;
+    await send("msg-2", "Remember, evenings for interview practice.", [
+      learned({
+        preferences: [{ ...evening, description: "interview practice in the evening ", scope: "Interview Practice" }],
+      }),
+      NO_PHRASING,
+    ]).result;
+
+    expect((await repos.preferences.list()).map((p) => p.id)).toEqual(["msg-1:preference:0"]);
+  });
+
+  it("L2: condition questions count toward the two questions per reply", async () => {
+    const { run } = capture(
+      "Write the blog post. I slept badly and this week is busy.",
+      learned({
+        items: [blog],
+        conditions: [
+          { description: "slept badly", proposal: afternoon },
+          { description: "busy week", proposal: evening },
+        ],
+      }),
+      NO_PHRASING,
+    );
+    await run();
+
+    expect((await repos.openQuestions.list()).map((q) => q.id).sort()).toEqual([BLOG_QUESTION, "msg-1:condition:0"]);
+  });
+});
