@@ -303,3 +303,12 @@ AssertionError: expected [ 'edit-1', 'edit-2', 'edit-3' ] to deeply equal [ 'edi
       Tests  1 failed | 407 passed (408)
 exit code: 1
 
+=== Cycle 7 security review fix: keep only the latest edit (green) ===
+Time: 2026-12-04 00:03 PST
+Base commit: b42d0c4
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  35 passed (35)
+      Tests  408 passed (408)
+exit code: 0
+

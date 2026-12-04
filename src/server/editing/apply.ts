@@ -128,7 +128,16 @@ async function commit(context: EditContext, user: User | undefined, planned: Edi
     await revert(repos, done);
     return NOT_SAVED;
   }
+  await dropEarlierEdits(repos, edit.id);
   return finish(context, user, done);
+}
+
+// Only the latest edit can be undone, so earlier ones are removed: old titles and times are not kept, and the
+// table stays one row per user (security review of #16). One left behind by a failed remove is never chosen,
+// because undo always takes the latest.
+async function dropEarlierEdits(repos: ScopedRepositories, latestId: Id): Promise<void> {
+  const earlier = (await repos.planEdits.list()).filter((edit) => edit.id !== latestId);
+  await Promise.all(earlier.map((edit) => repos.planEdits.remove(edit.id)));
 }
 
 async function loadPlan(repos: ScopedRepositories) {
