@@ -49,7 +49,7 @@ export interface CaptureMessageInput {
   now: string;
   timeZone: string;
   // A button the user pressed under an open question; `text` is then the button's label.
-  choice?: { questionId: Id; reply: "agrees" | "declines" };
+  choice?: { questionId: Id; reply: "agrees" | "declines" | "temporary" | "recurring" };
   // A button pressed on a proposed time block; `start` is the slot the user saw, so a retry acts once.
   blockChoice?: { blockId: Id; start: string; reply: "accept" | "another-time" };
 }

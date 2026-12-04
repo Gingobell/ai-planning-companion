@@ -935,3 +935,124 @@ describe("captureMessage: learning preferences in chat (#20)", () => {
     expect((await repos.openQuestions.list()).map((q) => q.id).sort()).toEqual(["msg-1:condition:0", BLOG_QUESTION]);
   });
 });
+
+describe("captureMessage: answering a condition question (#20)", () => {
+  const afternoon = {
+    description: "Focused work in the afternoon",
+    scope: "focused work",
+    preferredWindow: { start: "13:00", end: "17:00" },
+  };
+  const QUESTION = "msg-1:condition:0";
+  const END_OF_TODAY = "2026-11-25T08:00:00Z";
+  const replyFacts = (requests: { system: string; prompt: string }[]) =>
+    JSON.parse(requests.filter((request) => request.system === replySystemPrompt()).at(-1)?.prompt ?? "{}");
+
+  beforeEach(async () => {
+    await send("msg-1", "I slept badly today.", [
+      { kind: "ok", value: { items: [], conditions: [{ description: "slept badly", proposal: afternoon }] } },
+      NO_PHRASING,
+    ]).result;
+  });
+
+  const answered = async () => (await repos.openQuestions.get(QUESTION))?.status;
+  const answer = (value: Record<string, unknown>): GenerateJsonResult => ({
+    kind: "ok",
+    value: { items: [], answers: [{ questionIndex: 0, statedByUser: true, ...value }] },
+  });
+
+  it("L3: Just today saves a context to the end of the day, no preference, and asks the model to read nothing", async () => {
+    const { result, requests } = send("msg-2", "Just today", [NO_PHRASING], {
+      questionId: QUESTION,
+      reply: "temporary",
+    });
+    const outcome = await result;
+
+    expect(await repos.temporaryContexts.list()).toEqual([
+      {
+        id: `${QUESTION}:context`,
+        userId: ALICE,
+        version: 1,
+        description: "slept badly",
+        startsAt: NOW,
+        endsAt: END_OF_TODAY,
+      },
+    ]);
+    expect(await repos.preferences.list()).toEqual([]);
+    expect(await answered()).toBe("answered");
+    expect(requests.filter((request) => request.system !== replySystemPrompt())).toEqual([]);
+    expect(replyFacts(requests).contextsSaved).toEqual([{ condition: "slept badly", through: "Tue, Nov 24" }]);
+    expect(outcome.kind === "captured" && outcome.reply).toBe(
+      'Noted "slept badly" through Tue, Nov 24; your plans from now on stay as they are.',
+    );
+  });
+
+  it("L3: From now on confirms the proposal through the preference rules and says it is remembered", async () => {
+    const { result } = send("msg-2", "From now on", [NO_PHRASING], { questionId: QUESTION, reply: "recurring" });
+    const outcome = await result;
+
+    expect(await repos.preferences.list()).toEqual([
+      {
+        id: `${QUESTION}:preference`,
+        userId: ALICE,
+        version: 1,
+        ...afternoon,
+        status: "confirmed",
+        source: "confirmed-inference",
+      },
+    ]);
+    expect(await repos.temporaryContexts.list()).toEqual([]);
+    expect(await answered()).toBe("answered");
+    expect(outcome.kind === "captured" && outcome.reply).toBe(
+      "I will remember: Focused work in the afternoon, 13:00 to 17:00.",
+    );
+  });
+
+  it("L3: a typed answer is read by the model, which sees the condition and its proposal", async () => {
+    const { result, requests } = send("msg-2", "It keeps happening lately", [
+      answer({ reply: "recurring" }),
+      NO_PHRASING,
+    ]);
+    await result;
+
+    expect(requests[0]?.prompt).toContain(
+      '0. Is "slept badly" only for today, or does it keep happening? If it keeps happening: Focused work in the afternoon, 13:00 to 17:00.',
+    );
+    expect((await repos.preferences.list()).map((p) => [p.id, p.status])).toEqual([
+      [`${QUESTION}:preference`, "confirmed"],
+    ]);
+    expect(await answered()).toBe("answered");
+  });
+
+  it("L3: a typed temporary answer keeps the period the user named", async () => {
+    await send("msg-2", "Just until Thursday", [
+      answer({ reply: "temporary", endsOn: { localDate: "2026-11-26" } }),
+      NO_PHRASING,
+    ]).result;
+
+    // Thursday, Nov 26 ends at Friday 00:00 in Los Angeles.
+    expect((await repos.temporaryContexts.list()).map((c) => c.endsAt)).toEqual(["2026-11-27T08:00:00Z"]);
+  });
+
+  it("L3: never brings back a preference the user removed, and says so", async () => {
+    await repos.preferences.save({
+      id: "pref-old",
+      userId: ALICE,
+      version: 0,
+      ...afternoon,
+      status: "removed",
+      source: "user-stated",
+    });
+    const { result, requests } = send("msg-2", "From now on", [NO_PHRASING], {
+      questionId: QUESTION,
+      reply: "recurring",
+    });
+    const outcome = await result;
+
+    expect((await repos.preferences.list()).map((p) => [p.id, p.status])).toEqual([["pref-old", "removed"]]);
+    expect(await answered()).toBe("answered");
+    expect(replyFacts(requests).preferencesNotSaved).toEqual(["Focused work in the afternoon, 13:00 to 17:00"]);
+    expect(outcome.kind === "captured" && outcome.reply).toBe(
+      'I did not save "Focused work in the afternoon, 13:00 to 17:00", because you removed or corrected it before.',
+    );
+  });
+});

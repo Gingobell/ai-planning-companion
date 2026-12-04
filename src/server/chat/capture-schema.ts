@@ -66,7 +66,17 @@ export const captureExtractionSchema = z.object({
       z.object({
         questionIndex: z.number().int().min(0).describe("Number of the open question this answers"),
         reply: z
-          .enum(["gave-date", "no-deadline", "gave-duration", "not-sure", "gave-hours", "agrees", "declines"])
+          .enum([
+            "gave-date",
+            "no-deadline",
+            "gave-duration",
+            "not-sure",
+            "gave-hours",
+            "agrees",
+            "declines",
+            "temporary",
+            "recurring",
+          ])
           .describe(
             "Deadline questions: gave-date when the user named a date; no-deadline when there is no fixed date or " +
               "the user is unsure. Effort questions: gave-duration when the user said how long it takes; " +

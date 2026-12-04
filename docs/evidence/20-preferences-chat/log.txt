@@ -92,3 +92,39 @@ $ npx vitest run
       Tests  441 passed (441)
 exit code: 0
 
+=== Cycle 3 L3 red (buttons and typed answers to a condition question) ===
+Time: 2026-12-04 14:11 PST
+Base commit: 15d96d8
+$ npx vitest run
+ FAIL  src/server/chat/capture-message.test.ts > captureMessage: answering a condition question (#20) > L3: a typed temporary answer keeps the period the user named
+AssertionError: expected [] to deeply equal [ '2026-11-27T08:00:00Z' ]
+- Expected
++ Received
+- [
+-   "2026-11-27T08:00:00Z",
+- ]
++ []
+ ❯ src/server/chat/capture-message.test.ts:1033:73
+    1031|
+    1032|     // Thursday, Nov 26 ends at Friday 00:00 in Los Angeles.
+    1033|     expect((await repos.temporaryContexts.list()).map((c) => c.endsAt)…
+       |                                                                         ^
+    1034|   });
+    1035|
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+ FAIL  src/server/chat/capture-message.test.ts > captureMessage: answering a condition question (#20) > L3: never brings back a preference the user removed, and says so
+AssertionError: expected 'open' to be 'answered' // Object.is equality
+Expected: "answered"
+Received: "open"
+ ❯ src/server/chat/capture-message.test.ts:1052:30
+    1050|
+    1051|     expect((await repos.preferences.list()).map((p) => [p.id, p.status…
+    1052|     expect(await answered()).toBe("answered");
+       |                              ^
+    1053|     expect(replyFacts(requests).preferencesNotSaved).toEqual(["Focused…
+    1054|     expect(outcome.kind === "captured" && outcome.reply).toBe(
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+ Test Files  1 failed | 35 passed (36)
+      Tests  5 failed | 441 passed (446)
+exit code: 1
+
