@@ -64,6 +64,8 @@ export function replySystemPrompt(): string {
     "a suggestion the user can accept. Explain each noFit entry as a conflict with its facts: the deadline passed, or",
     "the time needed against the longest free time (no free time when longestFree is missing); then offer only its",
     "alternatives, as the user's choice. Keep every deadline as given: never suggest or set a deadline.",
+    "A blocksProposed entry with shorterSession is that shorter session; with preferenceNotMet, first say that no",
+    "time in those preferred hours fits before the deadline, then suggest the block.",
     "A blocksNotBooked entry means the user accepted that time but it was no longer free: say it was not booked and",
     "why, before any new proposal.",
     "Then ask each entry of questions in order. deadline: without suggestedTarget, ask when the task is due and",

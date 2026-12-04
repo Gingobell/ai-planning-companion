@@ -44,7 +44,7 @@ export const blockId = (taskId: string): string => `${taskId}:block`;
 // A shorter session is offered only when at least this much time is free before the deadline.
 export const MIN_SESSION_MINUTES = 30;
 
-const minutesBetween = ({ start, end }: TimeInterval) =>
+export const intervalMinutes = ({ start, end }: TimeInterval): number =>
   Temporal.Instant.from(start).until(Temporal.Instant.from(end)).total({ unit: "minutes" });
 
 export interface ProposedBlockCheckInput {
@@ -129,7 +129,7 @@ export function nextSchedulingSteps(input: NextSchedulingStepsInput): Scheduling
     } else if (recommendation.kind === "infeasible") {
       // The deadline stays as it is (PRD US-02); the longest free stretch is offered as a shorter session.
       const free = recommendation.longestFree;
-      const freeMinutes = free === undefined ? 0 : minutesBetween(free);
+      const freeMinutes = free === undefined ? 0 : intervalMinutes(free);
       if (free !== undefined && freeMinutes >= MIN_SESSION_MINUTES) {
         steps.push({
           kind: "propose-shorter",

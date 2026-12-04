@@ -13,7 +13,12 @@ import {
 } from "@/domain/clarification/deadline-questions";
 import { applyEffortAnswers, effortQuestionId, type EffortAnswer } from "@/domain/clarification/effort-questions";
 import type { Goal, Id, IsoWeekday, OpenQuestion, Task, TimeBlock, WeeklyAvailability } from "@/domain/records";
-import { checkProposedBlock, nextSchedulingSteps, type SchedulingStep } from "@/domain/scheduling/next-steps";
+import {
+  checkProposedBlock,
+  intervalMinutes,
+  nextSchedulingSteps,
+  type SchedulingStep,
+} from "@/domain/scheduling/next-steps";
 import type { SaveResult } from "@/domain/repositories";
 import type { ScopedRepositories } from "@/data/scoped-repositories";
 import { generateValidated, type LanguageModel, type ValidatedResult } from "@/llm/language-model";
@@ -142,11 +147,19 @@ function templateNoFit(entry: NoFit): string {
   const conflict =
     entry.reason === "deadline passed"
       ? `The deadline of "${entry.task}", ${entry.due}, has passed, so I did not plan a block.`
-      : `"${entry.task}" needs ${entry.needed}, but ${
-          entry.longestFree === undefined ? "there is no free time" : `only ${entry.longestFree} is free`
-        } in your working hours before its deadline, ${entry.due}.`;
+      : entry.longestFree === undefined
+        ? `"${entry.task}" needs ${entry.needed}, but there is no free time in your working hours before its deadline, ${entry.due}.`
+        : `"${entry.task}" needs ${entry.needed}, but the longest free time in your working hours before its deadline, ${entry.due}, is ${entry.longestFree}.`;
   const choices = eitherOf(entry.alternatives.map((alternative) => ALTERNATIVE_WORDING[alternative]));
   return `${conflict} I did not change the deadline; you can ${choices}.`;
+}
+
+function templateProposal({ task, when, shorterSession, preferenceNotMet }: ReplyFacts["blocksProposed"][number]) {
+  const unmet =
+    preferenceNotMet === undefined
+      ? ""
+      : `No time in your preferred hours, ${preferenceNotMet}, fits "${task}" before its deadline. `;
+  return `${unmet}I suggest ${shorterSession ? "a shorter session on" : "working on"} "${task}" ${when}.`;
 }
 
 // The template reply, used when the model cannot word it. Built from the same facts the model gets.
@@ -175,8 +188,8 @@ export function templateReply(facts: ReplyFacts): { reply: string; questions: st
     ...(facts.workingHoursSet === undefined ? [] : [`Saved your working hours: ${facts.workingHoursSet}.`]),
     ...facts.blocksBooked.map(({ task, when }) => `Booked "${task}" for ${when}.`),
     ...facts.blocksNotBooked.map(({ task, when, reason }) => `I could not book "${task}" for ${when}: ${reason}.`),
-    ...facts.blocksProposed.map(({ task, when }) => `I suggest working on "${task}" ${when}.`),
     ...facts.noFit.map(templateNoFit),
+    ...facts.blocksProposed.map(templateProposal),
   ];
   const questions = facts.questions.map(templateQuestion);
   return { reply: [...confirmations, ...questions].join(" "), questions };
@@ -424,7 +437,7 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
   });
 
   // Proposed blocks are saved before the reply, like questions (they wait for Accept).
-  const proposals = steps.flatMap((step) => (step.kind === "propose" ? [step] : []));
+  const proposals = steps.flatMap((step) => (step.kind === "propose" || step.kind === "propose-shorter" ? [step] : []));
   for (const { block } of proposals) if (!isKept(await repos.timeBlocks.save(block))) return { kind: "save-failed" };
 
   const allTasks = [...latestTasks];
@@ -509,7 +522,14 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
     ...(availabilityChanges.user === undefined
       ? {}
       : { workingHoursSet: describeAvailability(availabilityChanges.user.availability) }),
-    blocksProposed: proposals.map(({ task, block }) => ({ task: task.title, when: describeBlock(block, timeZone) })),
+    blocksProposed: proposals.map((step) => ({
+      task: step.task.title,
+      when: describeBlock(step.block, timeZone),
+      ...(step.kind === "propose-shorter" ? { shorterSession: true } : {}),
+      ...(step.preferenceNotMet === undefined
+        ? {}
+        : { preferenceNotMet: `${step.preferenceNotMet.start} to ${step.preferenceNotMet.end}` }),
+    })),
     blocksBooked: booked.map((block) => ({ task: title(block.taskId), when: describeBlock(block, timeZone) })),
     blocksNotBooked:
       notBooked === undefined
@@ -522,8 +542,19 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
             },
           ],
     noFit: steps.flatMap((step): NoFit[] => {
-      if (step.kind !== "no-fit" || step.task.deadline === undefined) return [];
+      if ((step.kind !== "no-fit" && step.kind !== "propose-shorter") || step.task.deadline === undefined) return [];
       const conflict = { task: step.task.title, due: due(step.task.deadline.at) };
+      if (step.kind === "propose-shorter") {
+        return [
+          {
+            ...conflict,
+            reason: "no free time before the deadline",
+            needed: describeMinutes(step.neededMinutes),
+            longestFree: describeMinutes(intervalMinutes(step.block)),
+            alternatives: ["shorter session", "more working hours", "a new date you set"],
+          },
+        ];
+      }
       return step.reason === "deadline-passed"
         ? [{ ...conflict, reason: "deadline passed", alternatives: ["a new date you set", "cancel the task"] }]
         : [
