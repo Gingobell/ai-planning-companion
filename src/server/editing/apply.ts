@@ -46,6 +46,7 @@ interface RecordStore<T> {
 }
 
 // Saves `after` on top of `before` (its version is already set), or removes `before` when there is no `after`.
+// Both check the version, so a record another page changed meanwhile is left as it is (security review of #16).
 async function write<T extends Task | TimeBlock>(
   store: RecordStore<T>,
   before: T | undefined,
@@ -57,8 +58,7 @@ async function write<T extends Task | TimeBlock>(
     return before === undefined ? { after: result.record } : { before, after: result.record };
   }
   if (before === undefined) return undefined;
-  await store.remove(before.id);
-  return { before };
+  return (await store.remove(before.id, before.version)) ? { before } : undefined;
 }
 
 async function perform(repos: ScopedRepositories, planned: EditedRecord): Promise<EditedRecord | undefined> {

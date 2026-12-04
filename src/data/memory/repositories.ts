@@ -81,9 +81,10 @@ function ownedRepository<R extends OwnedRecord>(
       const taken = table.has(record.id) || uniqueKeyTaken(userId, record);
       return saveVersioned(table, record, stored, taken);
     },
-    async remove(userId, id) {
-      if (visible(userId, id) !== undefined) table.delete(id);
-      return false;
+    async remove(userId, id, version) {
+      const record = visible(userId, id);
+      if (record === undefined || (version !== undefined && record.version !== version)) return false;
+      return table.delete(id);
     },
   };
 }
