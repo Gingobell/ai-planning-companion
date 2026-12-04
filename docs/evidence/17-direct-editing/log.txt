@@ -88,3 +88,39 @@ $ npx vitest run
       Tests  376 passed (376)
 exit code: 0
 
+=== Cycle 3 E2/E5 undoEdit red (nothing-to-undo passes on the stub, noted as a guard) ===
+Time: 2026-12-03 23:40 PST
+Base commit: 1609c0e
+$ npx vitest run
++ Received
+  {
+-   "conflict": {
+-     "conflict": {
+-       "block": {
+-         "end": "2026-12-07T19:00:00Z",
+-         "id": "task-1:block",
+-         "start": "2026-12-07T17:00:00Z",
+-         "status": "accepted",
+-         "taskId": "task-1",
+-         "userId": "user-1",
+-         "version": 2,
+-       },
+-       "reason": "blocks-after-deadline",
+-     },
+-     "reason": "task-deadline",
+-   },
+-   "kind": "conflict",
++   "kind": "nothing-to-undo",
+  }
+ ❯ src/domain/editing/undo-edit.test.ts:113:78
+    111|     const lateBlock = { ...block, start: "2026-12-07T17:00:00Z", end: …
+    112|     const latest = edit([{ target: "task", before: task, after: later …
+    113|     expect(undoEdit(input(latest, { tasks: [later], blocks: [lateBlock…
+       |                                                                              ^
+    114|       kind: "conflict",
+    115|       conflict: { reason: "task-deadline", conflict: { reason: "blocks…
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+ Test Files  1 failed | 32 passed (33)
+      Tests  6 failed | 377 passed (383)
+exit code: 1
+
