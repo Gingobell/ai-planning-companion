@@ -29,7 +29,9 @@ export interface ReplyFacts {
   estimatesSet: { task: string; duration: string; kind: "your estimate" | "my estimate" }[];
   workingHoursSet?: string;
   // Proposed blocks wait for Accept; booked blocks were just accepted.
-  blocksProposed: { task: string; when: string }[];
+  // shorterSession: the whole task does not fit, so this is the longest free stretch (explained in noFit).
+  // preferenceNotMet: the user's preferred hours, such as "18:00 to 21:00", when nothing in them fits.
+  blocksProposed: { task: string; when: string; shorterSession?: boolean; preferenceNotMet?: string }[];
   blocksBooked: { task: string; when: string }[];
   // The user pressed Accept, but the time was no longer free; a new proposal may follow in blocksProposed.
   blocksNotBooked: { task: string; when: string; reason: string }[];

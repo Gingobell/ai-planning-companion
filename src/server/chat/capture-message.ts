@@ -150,7 +150,7 @@ function templateNoFit(entry: NoFit): string {
 }
 
 // The template reply, used when the model cannot word it. Built from the same facts the model gets.
-function templateReply(facts: ReplyFacts): { reply: string; questions: string[]; answerOptions?: string[] } {
+export function templateReply(facts: ReplyFacts): { reply: string; questions: string[]; answerOptions?: string[] } {
   const items = [
     ...facts.saved.goals.map((title) => `goal "${title}"`),
     ...facts.saved.tasks.map(({ title, due }) =>
