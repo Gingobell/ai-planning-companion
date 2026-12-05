@@ -43,7 +43,7 @@ Status values: **Done**, **Configured** (set up, real usage evidence still neede
 | Requirement | Status | Evidence or next step |
 | --- | --- | --- |
 | Strict red-green-refactor for at least 3 features, failing tests committed before implementation | Done (3 of 3) | Time block recommendation ([plan](time-block-recommendation.md), [log](../evidence/03-tdd/log.txt)), database and repositories ([plan](database.md), [log](../evidence/05-database/log.txt)), progress rules ([plan](progress-rules.md), [log](../evidence/06-progress/log.txt)). The other TDD features listed under Testing in [p3-work-split.md](p3-work-split.md) add more |
-| Unit and integration tests (Vitest) | Partial | Unit tests in `src/domain/`; database integration tests on PGlite (the shared repository suite and the two-account isolation tests); route handler tests still to come |
+| Unit and integration tests (Vitest) | Partial | Unit tests in `src/domain/`; database integration tests on PGlite (the shared repository suite and the two-account isolation tests); server action and auth route integration tests for chat, editing and auth (#25); preferences actions still to come |
 | At least 1 Playwright end-to-end test | Not started | Playwright planned (CLAUDE.md tech stack) |
 | 70%+ coverage | Partial | Measured with `npm run test:coverage` and shown in the CI run summary; 86% lines after #7, not enforced as a threshold |
 
