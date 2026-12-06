@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import type { DayItem, ScheduleItem } from "@/domain/schedule/day-items";
 import { assignLanes } from "@/domain/schedule/lanes";
+import { BlockEditor } from "@/components/schedule/block-editor";
 
 // The today list and the week grid (#15). Kinds are told apart by a word as well as by color (DESIGN.md color
 // meanings): task blocks are accent, fixed commitments neutral with "Fixed", proposals blue with "Proposed".
@@ -23,6 +24,12 @@ function Tag({ kind }: { kind: ScheduleItem["kind"] }) {
   );
 }
 
+// Only saved task blocks are edited here; proposals are answered in chat and fixed commitments are not blocks.
+function Editor({ item, timeZone }: { item: ScheduleItem; timeZone: string }) {
+  if (item.kind !== "task" || item.version === undefined) return null;
+  return <BlockEditor block={{ ...item, version: item.version }} timeZone={timeZone} />;
+}
+
 function NowLine({ label }: { label: string }) {
   return (
     <li className="flex items-center gap-s2 py-s1" aria-label={`Now, ${label}`}>
@@ -34,7 +41,17 @@ function NowLine({ label }: { label: string }) {
 
 // A day as list rows (DESIGN.md section 7). With nowMinute, the accent now line sits before the first item that
 // has not started yet.
-export function DayList({ items, nowMinute, empty }: { items: DayItem[]; nowMinute?: number; empty: string }) {
+export function DayList({
+  items,
+  nowMinute,
+  empty,
+  timeZone,
+}: {
+  items: DayItem[];
+  nowMinute?: number;
+  empty: string;
+  timeZone: string;
+}) {
   if (items.length === 0) return <p className="text-sm text-muted">{empty}</p>;
   const firstUpcoming = nowMinute === undefined ? -1 : items.findIndex((item) => item.startMinute > nowMinute);
   // No item left to start: the line goes after the last row.
@@ -52,6 +69,9 @@ export function DayList({ items, nowMinute, empty }: { items: DayItem[]; nowMinu
         <span className="min-w-0 text-base break-words">{item.title}</span>
         <Tag kind={item.kind} />
         {item.continuesToNextDay && <span className="text-xs">continues tomorrow</span>}
+        <span className="basis-full">
+          <Editor item={item} timeZone={timeZone} />
+        </span>
       </div>
     </li>
   ));
@@ -78,7 +98,7 @@ function visibleHours(days: WeekDay[]) {
 // Seven days as a CSS grid: one column per lane per day, one row per 30 minutes. Rows are `auto` with a minimum,
 // so a long title stretches its rows in every day column and the days stay aligned (DESIGN.md "Week grid
 // stretches time").
-export function WeekGrid({ days }: { days: WeekDay[] }) {
+export function WeekGrid({ days, timeZone }: { days: WeekDay[]; timeZone: string }) {
   const { first, last } = visibleHours(days);
   const slots = (last - first) / SLOT_MINUTES;
   const laid = days.map((day) => ({ day, lanes: assignLanes(day.items) }));
@@ -122,7 +142,7 @@ export function WeekGrid({ days }: { days: WeekDay[] }) {
         lanes.placed.map(({ item, lane }) => (
           <div
             key={`${item.id}-${column}`}
-            className={`flex flex-col gap-s1 rounded-sm px-s1 py-s1 text-xs ${kindStyle[item.kind].fill}`}
+            className={`relative flex flex-col gap-s1 rounded-sm px-s1 py-s1 text-xs ${kindStyle[item.kind].fill}`}
             style={{
               gridColumn: column + lane,
               gridRow: `${row(Math.max(item.startMinute, first))} / ${Math.max(row(Math.min(item.endMinute, last)), row(Math.max(item.startMinute, first)) + 1)}`,
@@ -131,6 +151,7 @@ export function WeekGrid({ days }: { days: WeekDay[] }) {
             <span className="tabular-nums">{timeRange(item)}</span>
             <span className="font-semibold break-words">{item.title}</span>
             {kindStyle[item.kind].tag && <span>{kindStyle[item.kind].tag}</span>}
+            <Editor item={item} timeZone={timeZone} />
           </div>
         )),
       )}

@@ -6,6 +6,7 @@ import { localDate, parseLocalDate, weekOf } from "@/domain/schedule/week-range"
 import { loadSchedule } from "@/server/schedule/load";
 import { getCurrentUser } from "@/server/session";
 import { DayList, WeekGrid, type WeekDay } from "@/components/schedule/schedule-views";
+import { EditStatus } from "@/components/schedule/edit-status";
 
 const linkStyle =
   "inline-flex h-control-sm items-center rounded-md bg-surface px-pad-sm text-control font-semibold text-ink-2 shadow-raised";
@@ -43,17 +44,19 @@ async function WeekContent({ searchParams }: { searchParams: PageProps<"/week">[
         </Link>
         <p className="text-sm text-muted">Times are in your time zone, {timeZone.replaceAll("_", " ")}.</p>
       </nav>
-      <div className="hidden wide:block">
-        <WeekGrid days={days} />
-      </div>
-      <div className="flex flex-col gap-s6 wide:hidden">
-        {days.map((day) => (
-          <section key={day.date} className="flex flex-col gap-s2" aria-label={day.heading}>
-            <h2 className="text-lg">{day.heading}</h2>
-            <DayList items={day.items} empty="Nothing planned." />
-          </section>
-        ))}
-      </div>
+      <EditStatus>
+        <div className="hidden wide:block">
+          <WeekGrid days={days} timeZone={timeZone} />
+        </div>
+        <div className="flex flex-col gap-s6 wide:hidden">
+          {days.map((day) => (
+            <section key={day.date} className="flex flex-col gap-s2" aria-label={day.heading}>
+              <h2 className="text-lg">{day.heading}</h2>
+              <DayList items={day.items} timeZone={timeZone} empty="Nothing planned." />
+            </section>
+          ))}
+        </div>
+      </EditStatus>
     </>
   );
 }

@@ -5,6 +5,7 @@ import { localDate } from "@/domain/schedule/week-range";
 import { loadSchedule } from "@/server/schedule/load";
 import { getCurrentUser } from "@/server/session";
 import { DayList } from "@/components/schedule/schedule-views";
+import { EditStatus } from "@/components/schedule/edit-status";
 
 async function TodayContent() {
   const current = await getCurrentUser();
@@ -29,11 +30,14 @@ async function TodayContent() {
         </h2>
         <p className="text-sm text-muted">Times are in your time zone, {timeZone.replaceAll("_", " ")}.</p>
       </div>
-      <DayList
-        items={items}
-        nowMinute={now.hour * 60 + now.minute}
-        empty="Nothing planned today. Tell the assistant what you want to work on."
-      />
+      <EditStatus>
+        <DayList
+          items={items}
+          nowMinute={now.hour * 60 + now.minute}
+          timeZone={timeZone}
+          empty="Nothing planned today. Tell the assistant what you want to work on."
+        />
+      </EditStatus>
     </section>
   );
 }

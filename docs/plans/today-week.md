@@ -16,7 +16,7 @@ Out of scope: proposing or accepting blocks (#13, chat), the editing rules thems
 - **T4 No clipping.** Titles wrap; the grid's time rows grow so the longest title in that time range fits, in every day column, and days stay aligned (DESIGN.md "Week grid stretches time").
 - **T5 Narrow screens.** At 400 px the week shows as seven day lists, the same rows as Today, instead of the grid.
 - **T6 Empty and now.** A day with nothing says so. Today marks the current time with the accent "now" line between rows.
-- **T7 Edit.** Once #80 is merged: each task block on Today and Week has Move (new date and start time, same length) and Remove, calling Jingyi's `moveBlockAction` and `removeBlockAction`; the page shows the change with an Undo button (`undoLastEditAction`) or the conflict sentence the action returns. Until #80 merges, T1 to T6 ship without edit controls.
+- **T7 Edit.** Each accepted task block on Today and Week has Move (new date and start time in the user's time zone, same length) and Remove, calling Jingyi's `moveBlockAction` and `removeBlockAction` (#80) with the block's version; the page shows the change with an Undo button (`undoLastEditAction`) or the conflict sentence the action returns. Proposed blocks are answered in chat and fixed commitments are not blocks, so neither has Edit. Date math in `src/domain/schedule/move-block.ts`; the controls in `block-editor.tsx` and `edit-status.tsx`.
 - **T8 Safe reads.** Data comes only through `getCurrentUser()`; no user id from the URL. The `week` query is validated as a date and falls back to the current week.
 
 ## Design

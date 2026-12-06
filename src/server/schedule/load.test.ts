@@ -33,4 +33,19 @@ describe("loadSchedule (T1, T2, T8)", () => {
       ["c1", "fixed", "Busy"],
     ]);
   });
+
+  it("gives each block the saved version, so an edit from this page never overwrites a newer change (T7)", async () => {
+    const store = createMemoryStore();
+    const repos = scopeToUser(store.repos, "user-1");
+    const times = { start: "2026-12-02T17:00:00Z", end: "2026-12-02T18:00:00Z" };
+    const first = await repos.timeBlocks.save({ id: "b1", version: 0, taskId: "task-1", status: "accepted", ...times });
+    if (first.kind !== "saved") throw new Error("setup: block not saved");
+    // A second save moves the block past its first version.
+    const latest = await repos.timeBlocks.save({ ...first.record, end: "2026-12-02T19:00:00Z" });
+    if (latest.kind !== "saved") throw new Error("setup: block not saved");
+
+    const [item] = await loadSchedule(repos, range);
+    expect(item.version).toBe(latest.record.version);
+    expect(item.version).not.toBe(first.record.version);
+  });
 });

@@ -16,6 +16,7 @@ export async function loadSchedule(repos: ScopedRepositories, range: TimeInterva
       id: block.id,
       kind: block.status === "proposed" ? "proposed" : "task",
       title: titles.get(block.taskId) ?? "Task",
+      version: block.version,
       start: block.start,
       end: block.end,
     })),

@@ -6,6 +6,8 @@ export interface ScheduleItem extends TimeInterval {
   id: Id;
   kind: "task" | "proposed" | "fixed";
   title: string;
+  // Task blocks only: the saved version, sent back with an edit so a stale page never overwrites a newer change.
+  version?: number;
 }
 
 // The part of an item that falls on one local date. Times are "HH:MM" in the user's time zone; an item that
