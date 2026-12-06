@@ -30,4 +30,4 @@ Not a TDD feature (p3-work-split.md); the small pieces with logic get unit tests
 
 ## Verification
 
-Unit tests for the two modules; by hand on a Mac: shortcut from another app, sign in once and restart, type a message, hide and reopen and see the text still there, Quit from the menu bar. Recorded in `docs/evidence/19-mac-companion/manual-check.md`.
+Unit tests for the two modules; by hand on a Mac: shortcut from another app, sign in once and restart, type a message, hide and reopen and see the text still there, Quit from the menu bar. Recorded in `docs/evidence/21-mac-companion/manual-check.md`.
