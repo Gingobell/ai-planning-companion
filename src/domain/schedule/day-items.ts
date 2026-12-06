@@ -45,14 +45,16 @@ export function itemsForDay(items: ScheduleItem[], date: string, timeZone: strin
       const fromBefore = Temporal.Instant.compare(start, dayStart) < 0;
       const toAfter = Temporal.Instant.compare(end, dayEnd) > 0;
       const startMinute = fromBefore ? 0 : clockMinute(start.toZonedDateTimeISO(timeZone));
-      const endMinute =
-        toAfter || Temporal.Instant.compare(end, dayEnd) === 0
-          ? 24 * 60
-          : clockMinute(end.toZonedDateTimeISO(timeZone));
+      const endsAtMidnight = toAfter || Temporal.Instant.compare(end, dayEnd) === 0;
+      const clockEnd = endsAtMidnight ? 24 * 60 : clockMinute(end.toZonedDateTimeISO(timeZone));
+      // In the hour repeated when DST ends, the clock end can read earlier than the start; the grid then uses the
+      // real length so the item still runs downward. The label keeps the clock time users read.
+      const realMinutes = Math.ceil(start.until(end).total({ unit: "minutes" }));
+      const endMinute = clockEnd < startMinute ? Math.min(startMinute + realMinutes, 24 * 60) : clockEnd;
       return {
         ...item,
         startLabel: label(startMinute),
-        endLabel: label(endMinute),
+        endLabel: label(clockEnd),
         startMinute,
         endMinute,
         continuesFromPreviousDay: fromBefore,

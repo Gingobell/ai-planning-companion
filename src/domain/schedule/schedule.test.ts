@@ -46,6 +46,19 @@ describe("itemsForDay (T1)", () => {
   it("returns nothing for an empty day", () => {
     expect(itemsForDay([], "2026-12-02", LA)).toEqual([]);
   });
+
+  it("keeps an item in the repeated hour after its start on the day DST ends", () => {
+    // 01:30 PDT (08:30 UTC) to 01:15 PST (09:15 UTC): 45 minutes, but the clock end reads earlier than the start.
+    const [entry] = itemsForDay([item("a", "2026-11-01T08:30:00Z", "2026-11-01T09:15:00Z")], "2026-11-01", LA);
+    expect(entry).toMatchObject({ startLabel: "01:30", endLabel: "01:15", startMinute: 90 });
+    expect(entry.endMinute).toBe(90 + 45);
+  });
+
+  it("uses clock times across the skipped hour on the day DST starts", () => {
+    // March 8, 2026: clocks go from 02:00 PST to 03:00 PDT. 01:30 PST (09:30 UTC) to 03:30 PDT (10:30 UTC).
+    const [entry] = itemsForDay([item("a", "2026-03-08T09:30:00Z", "2026-03-08T10:30:00Z")], "2026-03-08", LA);
+    expect(entry).toMatchObject({ startLabel: "01:30", endLabel: "03:30", startMinute: 90, endMinute: 210 });
+  });
 });
 
 describe("assignLanes (T3)", () => {

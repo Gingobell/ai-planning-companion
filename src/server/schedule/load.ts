@@ -11,15 +11,19 @@ export async function loadSchedule(repos: ScopedRepositories, range: TimeInterva
     repos.tasks.list(),
   ]);
   const titles = new Map(tasks.map((task) => [task.id, task.title]));
+  // A canceled task is no longer planned work, so its blocks are left out, as elsewhere in planning.
+  const canceled = new Set(tasks.filter((task) => task.status === "canceled").map((task) => task.id));
   return [
-    ...blocks.map((block): ScheduleItem => ({
-      id: block.id,
-      kind: block.status === "proposed" ? "proposed" : "task",
-      title: titles.get(block.taskId) ?? "Task",
-      version: block.version,
-      start: block.start,
-      end: block.end,
-    })),
+    ...blocks
+      .filter((block) => !canceled.has(block.taskId))
+      .map((block): ScheduleItem => ({
+        id: block.id,
+        kind: block.status === "proposed" ? "proposed" : "task",
+        title: titles.get(block.taskId) ?? "Task",
+        version: block.version,
+        start: block.start,
+        end: block.end,
+      })),
     ...commitments.map((commitment): ScheduleItem => ({
       id: commitment.id,
       kind: "fixed",

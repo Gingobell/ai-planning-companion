@@ -34,6 +34,26 @@ describe("loadSchedule (T1, T2, T8)", () => {
     ]);
   });
 
+  it("leaves out the blocks of a canceled task, which is no longer planned work", async () => {
+    const store = createMemoryStore();
+    const repos = scopeToUser(store.repos, "user-1");
+    const task = {
+      version: 0,
+      category: "Coursework",
+      priority: "medium" as const,
+      remindersEnabled: false,
+      acceptance: "accepted" as const,
+    };
+    await repos.tasks.save({ ...task, id: "kept", title: "Kept", status: "in-progress" });
+    await repos.tasks.save({ ...task, id: "dropped", title: "Dropped", status: "canceled" });
+    const times = { start: "2026-12-02T17:00:00Z", end: "2026-12-02T18:00:00Z" };
+    await repos.timeBlocks.save({ id: "b1", version: 0, taskId: "kept", status: "accepted", ...times });
+    await repos.timeBlocks.save({ id: "b2", version: 0, taskId: "dropped", status: "accepted", ...times });
+
+    const items = await loadSchedule(repos, range);
+    expect(items.map((entry) => entry.id)).toEqual(["b1"]);
+  });
+
   it("gives each block the saved version, so an edit from this page never overwrites a newer change (T7)", async () => {
     const store = createMemoryStore();
     const repos = scopeToUser(store.repos, "user-1");

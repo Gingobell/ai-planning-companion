@@ -138,10 +138,24 @@ export function WeekGrid({ days, timeZone }: { days: WeekDay[]; timeZone: string
           </span>
         );
       })}
-      {placedDays.flatMap(({ lanes, column }) =>
+      {placedDays
+        .filter(({ day }) => day.items.length === 0)
+        .map(({ day, column }) => (
+          <p
+            key={`empty-${day.date}`}
+            className="pt-s1 text-xs text-muted"
+            style={{ gridRow: "2 / span 2", gridColumn: column }}
+          >
+            Nothing planned.
+          </p>
+        ))}
+      {placedDays.flatMap(({ day, lanes, column }) =>
         lanes.placed.map(({ item, lane }) => (
           <div
             key={`${item.id}-${column}`}
+            // The grid reads headings, hours and blocks in separate runs, so each block names its own day and time.
+            role="group"
+            aria-label={`${day.heading}, ${timeRange(item)}, ${item.title}${kindStyle[item.kind].tag ? `, ${kindStyle[item.kind].tag}` : ""}`}
             className={`relative flex flex-col gap-s1 rounded-sm px-s1 py-s1 text-xs ${kindStyle[item.kind].fill}`}
             style={{
               gridColumn: column + lane,
