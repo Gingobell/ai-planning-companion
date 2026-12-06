@@ -51,6 +51,34 @@ jobs:
             ' >> "$GITHUB_STEP_SUMMARY"
           fi
 
+  # Playwright end-to-end tests (#43) on a local production build. These tests need no account, so Neon Auth gets a
+  # placeholder URL that is never called and a cookie secret made for this run only.
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Playwright
+        run: |
+          export NEON_AUTH_COOKIE_SECRET="$(openssl rand -base64 32)"
+          npm run test:e2e
+        env:
+          DATABASE_NEON_AUTH_BASE_URL: https://auth.invalid/neondb/auth
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
   # Security gates 1 and 2: committed secrets and vulnerable dependencies.
   security:
     runs-on: ubuntu-latest
