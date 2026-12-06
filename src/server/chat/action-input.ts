@@ -13,7 +13,7 @@ export interface MessageInput {
 
 export interface QuestionAnswerInput extends MessageInput {
   questionId: string;
-  reply: "agrees" | "declines";
+  reply: "agrees" | "declines" | "temporary" | "recurring";
 }
 
 export interface BlockAnswerInput extends MessageInput {
@@ -32,7 +32,7 @@ const questionAnswerSchema = z.object({
   label: z.string(),
   messageId,
   questionId: recordId,
-  reply: z.enum(["agrees", "declines"]),
+  reply: z.enum(["agrees", "declines", "temporary", "recurring"]),
 });
 const blockAnswerSchema = z.object({
   label: z.string(),

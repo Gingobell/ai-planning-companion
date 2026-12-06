@@ -11,7 +11,15 @@ import {
   MAX_QUESTIONS_PER_REPLY,
   type DeadlineAnswer,
 } from "@/domain/clarification/deadline-questions";
+import {
+  applyConditionAnswers,
+  conditionQuestions,
+  endOfLocalDate,
+  type ConditionAnswer,
+  type ProposedPreference,
+} from "@/domain/clarification/condition-question";
 import { applyEffortAnswers, effortQuestionId, type EffortAnswer } from "@/domain/clarification/effort-questions";
+import { statedPreferences } from "@/domain/clarification/stated-preferences";
 import type { Goal, Id, IsoWeekday, OpenQuestion, Task, TimeBlock, WeeklyAvailability } from "@/domain/records";
 import {
   checkProposedBlock,
@@ -19,6 +27,7 @@ import {
   nextSchedulingSteps,
   type SchedulingStep,
 } from "@/domain/scheduling/next-steps";
+import { preferredWindowsFor } from "@/domain/scheduling/preferred-windows";
 import type { SaveResult } from "@/domain/repositories";
 import type { ScopedRepositories } from "@/data/scoped-repositories";
 import { generateValidated, type LanguageModel, type ValidatedResult } from "@/llm/language-model";
@@ -47,7 +56,7 @@ export interface CaptureMessageInput {
   now: string;
   timeZone: string;
   // A button the user pressed under an open question; `text` is then the button's label.
-  choice?: { questionId: Id; reply: "agrees" | "declines" };
+  choice?: { questionId: Id; reply: "agrees" | "declines" | "temporary" | "recurring" };
   // A button pressed on a proposed time block; `start` is the slot the user saw, so a retry acts once.
   blockChoice?: { blockId: Id; start: string; reply: "accept" | "another-time" };
 }
@@ -85,6 +94,13 @@ export function describeDeadline(at: string, timeZone: string): string {
   });
 }
 
+// A date as the user reads it, such as "Tue, Nov 24".
+function describeDate(at: string, timeZone: string): string {
+  return Temporal.Instant.from(at)
+    .toZonedDateTimeISO(timeZone)
+    .toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric" });
+}
+
 // A time as the user reads it, such as "10:00 AM".
 function describeTime(at: string, timeZone: string): string {
   return Temporal.Instant.from(at)
@@ -103,6 +119,13 @@ export function describeMinutes(minutes: number): string {
   const rest = minutes % 60;
   const part = (n: number, unit: string) => (n === 0 ? [] : [`${n} ${unit}${n === 1 ? "" : "s"}`]);
   return [...part(hours, "hour"), ...part(rest, "minute")].join(" ");
+}
+
+// A preference as the user reads it, such as "Interview practice in the evening, 18:00 to 21:00".
+export function describePreference({ description, preferredWindow }: ProposedPreference): string {
+  return preferredWindow === undefined
+    ? description
+    : `${description}, ${preferredWindow.start} to ${preferredWindow.end}`;
 }
 
 const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -126,6 +149,8 @@ function templateQuestion(question: ReplyQuestion): string {
         : `I estimate "${question.task}" takes about ${question.suggestedEstimate}. Does that work for you?`;
     case "availability":
       return `When do you usually work, so I can plan "${question.task}"? For example, weekdays 9:00 to 17:00.`;
+    case "condition":
+      return `Is "${question.condition}" only for today? If it happens often, I can plan this from now on: ${question.proposal}.`;
   }
 }
 
@@ -193,6 +218,9 @@ export function templateReply(facts: ReplyFacts): { reply: string; questions: st
       facts.blocksProposed.length ===
       0 &&
     facts.workingHoursSet === undefined &&
+    (facts.preferencesSaved ?? []).length === 0 &&
+    (facts.contextsSaved ?? []).length === 0 &&
+    (facts.preferencesNotSaved ?? []).length === 0 &&
     facts.noFit.length === 0 &&
     facts.questions.length === 0;
   const confirmations = [
@@ -201,6 +229,13 @@ export function templateReply(facts: ReplyFacts): { reply: string; questions: st
     ...facts.deadlinesSet.map(({ task, due, kind }) => `Set the ${kind} of "${task}" to ${due}.`),
     ...facts.estimatesSet.map(({ task, duration, kind }) => `Saved ${kind} for "${task}": ${duration}.`),
     ...(facts.workingHoursSet === undefined ? [] : [`Saved your working hours: ${facts.workingHoursSet}.`]),
+    ...((facts.preferencesSaved ?? []).length === 0 ? [] : [`I will remember: ${facts.preferencesSaved?.join("; ")}.`]),
+    ...(facts.contextsSaved ?? []).map(
+      ({ condition, through }) => `Noted "${condition}" through ${through}; your plans from now on stay as they are.`,
+    ),
+    ...(facts.preferencesNotSaved ?? []).map(
+      (preference) => `I did not save "${preference}", because you removed or corrected it before.`,
+    ),
     ...facts.blocksBooked.map(({ task, when }) => `Booked "${task}" for ${when}.`),
     ...facts.blocksNotBooked.map(({ task, when, reason }) => `I could not book "${task}" for ${when}: ${reason}.`),
     ...facts.noFit.map(templateNoFit),
@@ -228,13 +263,14 @@ async function phraseReply(model: LanguageModel, facts: ReplyFacts) {
   return templateReply(facts);
 }
 
-const OPEN_TOPICS = new Set<OpenQuestion["topic"]>(["deadline", "effort", "availability"]);
+const OPEN_TOPICS = new Set<OpenQuestion["topic"]>(["deadline", "effort", "availability", "condition"]);
 const isOpen = (question: OpenQuestion) => question.status === "open" && OPEN_TOPICS.has(question.topic);
 const byId = (a: { id: Id }, b: { id: Id }) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 const DEADLINE_REPLIES = new Set(["gave-date", "no-deadline", "agrees", "declines"]);
 const EFFORT_REPLIES = new Set(["gave-duration", "not-sure", "agrees", "declines"]);
 const AVAILABILITY_REPLIES = new Set(["gave-hours", "not-sure"]);
+const CONDITION_REPLIES = new Set(["temporary", "recurring"]);
 type ExtractedAnswer = NonNullable<CaptureExtractionOutput["answers"]>[number];
 
 // The model reads one list of open questions; each answer goes to the rules of its question's topic.
@@ -301,6 +337,8 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
     kind: "ok",
     value: { items: [], answers },
   });
+  // Only confirmed preferences are shown to the model to link new tasks to (PRD Section 6).
+  const confirmed = (await repos.preferences.list()).filter((preference) => preference.status === "confirmed");
   const extraction: ValidatedResult<CaptureExtractionOutput> =
     input.blockChoice !== undefined
       ? exact([])
@@ -321,7 +359,18 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
                     ? {}
                     : { suggestedTarget: due(question.proposedDeadline) }),
                   ...(question.proposedMinutes === undefined ? {} : { suggestedMinutes: question.proposedMinutes }),
+                  ...(question.condition === undefined ? {} : { condition: question.condition }),
+                  ...(question.proposedPreference === undefined
+                    ? {}
+                    : { proposal: describePreference(question.proposedPreference) }),
                 })),
+                confirmed.map(
+                  (preference) =>
+                    `${preference.description} (applies to: ${preference.scope})` +
+                    (preference.preferredWindow === undefined
+                      ? ""
+                      : `, ${preference.preferredWindow.start} to ${preference.preferredWindow.end}`),
+                ),
               ),
             },
             captureExtractionSchema,
@@ -329,7 +378,12 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
   if (extraction.kind === "unavailable") return { kind: "model-unavailable" };
   if (extraction.kind === "invalid-output") return { kind: "model-invalid-output" };
 
-  const plan = planCapture(extraction.value, { userId, messageId, timeZone });
+  const plan = planCapture(extraction.value, {
+    userId,
+    messageId,
+    timeZone,
+    preferenceScopes: confirmed.map((preference) => preference.scope),
+  });
   // Goals first, so a task's goal exists before the task that points at it. A record that already
   // exists (an earlier attempt stopped before the reply) is kept as it is. These saves are not one
   // transaction; if one fails, a resend of the same message finishes the rest.
@@ -337,6 +391,15 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
   for (const task of plan.tasks) if (!isKept(await repos.tasks.save(task))) return { kind: "save-failed" };
   const goals = fromMessage(await repos.goals.list(), messageId);
   const tasks = fromMessage(await repos.tasks.list(), messageId);
+
+  // How the user says they like to work is a user fact, saved at once through the preference rules (PRD US-05).
+  const stated = statedPreferences(extraction.value.preferences ?? [], {
+    userId,
+    messageId,
+    existing: await repos.preferences.list(),
+  });
+  for (const preference of stated)
+    if (!isKept(await repos.preferences.save(preference))) return { kind: "save-failed" };
 
   // Answers to earlier questions, each by the rules of its topic: a named date or duration is saved, a
   // suggestion waits for "yes", and only working hours the user states become availability.
@@ -360,6 +423,19 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
     })),
     { questions: openQuestions, user },
   );
+  // "Just today" saves a context that expires; "from now on" confirms the proposal through the preference rules.
+  const conditionChanges = applyConditionAnswers(
+    answersFor<ConditionAnswer & { endsOn?: { localDate: string } }>(
+      answers,
+      openQuestions,
+      "condition",
+      CONDITION_REPLIES,
+    ).map(({ endsOn, ...answer }) => {
+      const endsAt = endsOn === undefined ? undefined : endOfLocalDate(endsOn.localDate, timeZone);
+      return endsAt === undefined ? answer : { ...answer, endsAt };
+    }),
+    { questions: openQuestions, preferences: await repos.preferences.list(), userId, now, timeZone },
+  );
 
   const askedDeadlines = chooseDeadlineQuestions({
     newTasks: tasks,
@@ -377,7 +453,12 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
   );
 
   const questionUpdates = new Map(
-    [...deadlineChanges.questions, ...effortChanges.questions, ...availabilityChanges.questions].map((q) => [q.id, q]),
+    [
+      ...deadlineChanges.questions,
+      ...effortChanges.questions,
+      ...availabilityChanges.questions,
+      ...conditionChanges.questions,
+    ].map((q) => [q.id, q]),
   );
   for (const followUp of [...deadlineChanges.followUps, ...effortChanges.followUps, ...availabilityChanges.followUps]) {
     if (reasked.has(followUp.id))
@@ -390,6 +471,12 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
   for (const task of taskUpdates.values()) if (!isKept(await repos.tasks.save(task))) return { kind: "save-failed" };
   for (const question of questionUpdates.values()) {
     if (!isKept(await repos.openQuestions.save(question))) return { kind: "save-failed" };
+  }
+  for (const context of conditionChanges.contexts) {
+    if (!isKept(await repos.temporaryContexts.save(context))) return { kind: "save-failed" };
+  }
+  for (const preference of conditionChanges.preferences) {
+    if (!isKept(await repos.preferences.save(preference))) return { kind: "save-failed" };
   }
   let currentUser = user;
   if (availabilityChanges.user !== undefined) {
@@ -449,6 +536,8 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
     now: rejected === undefined ? now : laterThan(now, rejected.end),
     limit: MAX_QUESTIONS_PER_REPLY - askedDeadlines.length - otherFollowUps.length,
     ...(rejected === undefined ? {} : { rejected: [rejected] }),
+    // Read after this message's preference changes were saved, so they apply at once.
+    preferredWindows: preferredWindowsFor(candidates, await repos.preferences.list()),
   });
 
   // Proposed blocks are saved before the reply, like questions (they wait for Accept).
@@ -476,6 +565,12 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
         };
       case "availability":
         return { topic: "availability", task: title(latest.taskId) };
+      case "condition":
+        return {
+          topic: "condition",
+          condition: latest.condition ?? "",
+          proposal: latest.proposedPreference === undefined ? "" : describePreference(latest.proposedPreference),
+        };
     }
   };
   // New questions from the scheduling steps, as records to save once they are worded.
@@ -506,7 +601,18 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
     askedIn: thisReply,
     ...(question.proposedDeadline === undefined ? {} : { proposedDeadline: question.proposedDeadline }),
   }));
-  const asked = [...deadlineAsks, ...otherFollowUps, ...newAsks];
+  // A condition is asked about before it changes any plan (PRD US-05), within the questions this reply may ask.
+  const room = Math.max(
+    0,
+    MAX_QUESTIONS_PER_REPLY - deadlineAsks.length - otherFollowUps.length - newAsks.length - proposals.length,
+  );
+  const conditionAsks = conditionQuestions((extraction.value.conditions ?? []).slice(0, room), {
+    userId,
+    messageId,
+    now,
+    timeZone,
+  }).map((question) => ({ ...question, askedIn: thisReply }));
+  const asked = [...deadlineAsks, ...otherFollowUps, ...newAsks, ...conditionAsks];
 
   const updatedTasks = [...taskUpdates.values()];
   const facts: ReplyFacts = {
@@ -537,6 +643,12 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
     ...(availabilityChanges.user === undefined
       ? {}
       : { workingHoursSet: describeAvailability(availabilityChanges.user.availability) }),
+    preferencesSaved: [...stated, ...conditionChanges.preferences].map(describePreference),
+    contextsSaved: conditionChanges.contexts.map(({ description, endsAt }) => ({
+      condition: description,
+      through: describeDate(Temporal.Instant.from(endsAt).subtract({ milliseconds: 1 }).toString(), timeZone),
+    })),
+    preferencesNotSaved: conditionChanges.rejected.map(describePreference),
     blocksProposed: proposals.map((step) => ({
       task: step.task.title,
       when: describeBlock(step.block, timeZone),
