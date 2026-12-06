@@ -121,12 +121,17 @@ export function TaskReminders({ tasks }: { tasks: TaskReminderRow[] }) {
       {tasks.map((task) => (
         <li key={task.id} className="flex items-center gap-s4 border-t border-line py-s3">
           <p className="min-w-0 flex-1 text-base break-words text-ink">{task.title}</p>
+          {/* The state is a word as well as the fill, and the switch's name contains its visible text (WCAG 2.5.3). */}
+          <span className="text-sm text-muted" aria-hidden>
+            {task.enabled ? "On" : "Off"}
+          </span>
           <ActionButton
             variant={task.enabled ? "primary" : "neutral"}
             action={() => setTaskRemindersAction(task.id, !task.enabled)}
-            label={`${task.enabled ? "Stop reminding me about" : "Remind me about"} ${task.title}`}
+            label={`Reminders for ${task.title}`}
+            pressed={task.enabled}
           >
-            {task.enabled ? "Reminders on" : "Reminders off"}
+            Reminders
           </ActionButton>
         </li>
       ))}

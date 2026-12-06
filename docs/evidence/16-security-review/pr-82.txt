@@ -1,0 +1,28 @@
+security-reviewer run on PR #82 (fix: preferences page issues and a lost reminder, #79)
+
+Date: 2026-12-06
+Target: branch fix/preferences-issues merged with main, plus the uncommitted review fixes in controls.tsx and
+reminder-settings.tsx (Definition of Done item 11, asked for in Jingyi's review).
+How: the security-reviewer sub-agent read `git diff origin/main...HEAD` and `git diff HEAD` (2 tool uses,
+about 14 seconds).
+
+== Report (shortened) ==
+
+Verdict: no findings.
+
+- Reviving a canceled reminder (src/server/preferences/apply.ts): the reminder is found only in the signed-in
+  user's scoped list and its id is built from the session's user id, so no user can revive or overwrite
+  another user's reminder (A01). Reusing the same id keeps retries from creating duplicates (A04), and the
+  save still checks the version.
+- noValidate (src/components/preferences/controls.tsx): only turns off the browser's own checks; input is
+  still checked on the server.
+- Switch label and aria-pressed (reminder-settings.tsx): the task title is plain JSX text and an aria-label,
+  escaped by React; nothing reaches the database or logs.
+- A02, A05, A06, A08, A09, A10: no dependencies, config, workflows, migrations, logging or fetches added.
+
+Not checked by the agent:
+- Whether the preferences actions check every field. Checked by hand: src/server/preferences/actions.ts parses
+  every argument through src/server/preferences/input.ts (parseRecordId, parseLocalTime, parseTaskSwitch,
+  parseWording) before any work.
+- Pre-existing, not a security issue: in the revive loop only "not-found" counts as a failure, so a version
+  conflict on save reports "saved" while the reminder stays canceled. Left for a follow-up.
