@@ -45,12 +45,15 @@ export async function replanReminders(context: ApplyContext, user: User): Promis
   ]);
   const plan = planReminders({ now, horizonDays: REMINDER_HORIZON_DAYS, user, tasks, timeBlocks, existing });
   for (const draft of plan.create) {
-    const result = await repos.reminders.save({
-      ...draft,
-      id: reminderId(userId, draft.deliveryKey),
-      version: 0,
-      status: "pending",
-    });
+    const id = reminderId(userId, draft.deliveryKey);
+    // A canceled reminder keeps its id, so a reminder wanted again (a block moved back, reminders switched
+    // back on) is brought back on top of it instead of created, which would fail on the taken id.
+    const canceled = existing.find((reminder) => reminder.id === id && reminder.status === "canceled");
+    const result = await repos.reminders.save(
+      canceled === undefined
+        ? { ...draft, id, version: 0, status: "pending" }
+        : { ...canceled, ...draft, status: "pending" },
+    );
     if (result.kind === "not-found") return error(NOT_SAVED);
   }
   for (const id of plan.cancel) {

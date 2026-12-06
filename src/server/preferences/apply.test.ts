@@ -179,4 +179,24 @@ describe("task reminders", () => {
     expect((await repos.tasks.get("task-1"))?.remindersEnabled).toBe(false);
     expect((await repos.reminders.list()).map((r) => r.status)).toEqual(["canceled"]);
   });
+
+  // The canceled reminder keeps its id, so the same reminder wanted again must be brought back, not created
+  // (found by Jingyi on #80: a block moved away and back lost its reminder).
+  it("switching a task back on brings its canceled reminder back", async () => {
+    await repos.tasks.save(task);
+    await repos.timeBlocks.save({
+      id: "block-1",
+      userId: USER,
+      version: 0,
+      taskId: "task-1",
+      start: "2026-12-02T03:00:00Z",
+      end: "2026-12-02T04:00:00Z",
+      status: "accepted",
+    });
+
+    await setTaskReminders(context, "task-1", true);
+    await setTaskReminders(context, "task-1", false);
+    expect(await setTaskReminders(context, "task-1", true)).toEqual({ status: "saved" });
+    expect((await repos.reminders.list()).map((r) => r.status)).toEqual(["pending"]);
+  });
 });
