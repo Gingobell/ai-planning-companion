@@ -36,7 +36,7 @@ The review rules live in CLAUDE.md ("Code review (C.L.E.A.R.)", "Security", "Arc
 
 ## Before pushing your own work
 
-The PreToolUse hook `.claude/hooks/pre-push-sync.sh` runs this check automatically on the branch named in the push command (or the checked-out branch) and pauses a push once when it finds something. Run it by hand when the user asks what the partner changed.
+The PreToolUse hook `.claude/hooks/pre-push-sync.sh` runs this check automatically on the commit the push command sends (the source of its refspec, such as `HEAD` in `HEAD:feat/x`, else `HEAD`) against `origin/main`, and pauses a push once when it finds something. Run it by hand when the user asks what the partner changed.
 
 1. `git fetch origin`; list main's new commits (`git log --oneline HEAD..origin/main`) and the partner's open PRs (`gh pr list --state open`).
 2. Compare files: what this branch changed (`git diff --name-only origin/main...HEAD`) against main's new commits and each open PR's files. Check conflicts with `git merge-tree --write-tree HEAD origin/main`.

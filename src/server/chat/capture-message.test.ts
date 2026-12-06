@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { ExtractedItem } from "@/domain/capture/plan-capture";
+import type { Preference } from "@/domain/records";
 import type { DeadlineAnswer } from "@/domain/clarification/deadline-questions";
 import { createPostgresRepositories } from "@/data/postgres/repositories";
 import { createTestDb } from "@/data/postgres/test-db";
@@ -8,7 +9,8 @@ import { ALICE, BOB, makeUser } from "@/data/repository-contract";
 import { scopeToUser, type ScopedRepositories } from "@/data/scoped-repositories";
 import { createFakeLanguageModel } from "@/llm/fake-language-model";
 import type { GenerateJsonResult } from "@/llm/language-model";
-import { captureMessage, type CaptureMessageInput } from "@/server/chat/capture-message";
+import { captureMessage, templateReply, type CaptureMessageInput } from "@/server/chat/capture-message";
+import type { ReplyFacts } from "@/server/chat/reply-schema";
 import { replySystemPrompt } from "@/server/chat/reply-schema";
 
 type CaptureChoice = NonNullable<CaptureMessageInput["choice"]>;
@@ -407,6 +409,12 @@ describe("captureMessage", () => {
   });
 });
 
+async function setAvailability(availability: Record<string, { start: string; end: string }[]>) {
+  const user = await repos.user.get();
+  if (user === undefined) throw new Error("test user missing");
+  await repos.user.save({ ...user, availability });
+}
+
 describe("captureMessage: from a deadline to a time block (#13)", () => {
   const LAB_ID = "msg-1:task:0";
   const WEEKDAYS_9_TO_5 = {
@@ -417,12 +425,6 @@ describe("captureMessage: from a deadline to a time block (#13)", () => {
     5: [{ start: "09:00", end: "17:00" }],
   };
   const labWithEstimate: ExtractedItem = { ...lab, estimate: { minutes: 120, statedByUser: true } };
-
-  async function setAvailability(availability: Record<string, { start: string; end: string }[]>) {
-    const user = await repos.user.get();
-    if (user === undefined) throw new Error("test user missing");
-    await repos.user.save({ ...user, availability });
-  }
 
   const isReplyCall = (request: { system: string }) => request.system === replySystemPrompt();
 
@@ -640,5 +642,659 @@ describe("captureMessage: from a deadline to a time block (#13)", () => {
     await first.run();
     await first.run();
     expect(await repos.timeBlocks.list()).toHaveLength(1);
+  });
+});
+
+describe("captureMessage: when the work does not fit before its deadline (#14)", () => {
+  const LAB_ID = "msg-1:task:0";
+  const labDueToday = (localTime: string): ExtractedItem => ({
+    ...lab,
+    deadline: { localDate: "2026-11-24", localTime, statedByUser: true },
+    estimate: { minutes: 120, statedByUser: true },
+  });
+  const replyFacts = (requests: { system: string; prompt: string }[]) =>
+    JSON.parse(requests.filter((request) => request.system === replySystemPrompt()).at(-1)?.prompt ?? "{}");
+
+  async function expectDeadlineKept(at: string) {
+    expect((await repos.tasks.get(LAB_ID))?.deadline).toEqual({ at, source: "external" });
+    expect((await repos.openQuestions.list()).filter((question) => question.topic === "deadline")).toEqual([]);
+  }
+
+  it("E1, E3: explains the time needed and the time free before the deadline, and keeps the deadline", async () => {
+    // Tuesday 9:00 to 10:20 only; it is 10:00, so 15 minutes are free before the lab is due tonight.
+    await setAvailability({ 2: [{ start: "09:00", end: "10:20" }] });
+    const { run, requests } = capture(
+      "Lab 5 is due tonight and takes 2 hours.",
+      extracted(labDueToday("23:59")),
+      NO_PHRASING,
+    );
+    const result = await run();
+
+    expect(result.kind === "captured" && result.reply).toContain(
+      '"Lab 5 for CS6983" needs 2 hours, but the longest free time in your working hours before its deadline, Tue, Nov 24, 11:59 PM, is 15 minutes.',
+    );
+    expect(result.kind === "captured" && result.reply).toContain(
+      "I did not change the deadline; you can add working hours or set a new date yourself.",
+    );
+    expect(replyFacts(requests).noFit).toEqual([
+      {
+        task: "Lab 5 for CS6983",
+        due: "Tue, Nov 24, 11:59 PM",
+        reason: "not enough free time before the deadline",
+        needed: "2 hours",
+        longestFree: "15 minutes",
+        alternatives: ["add working hours", "set a new date yourself"],
+      },
+    ]);
+    expect(await repos.timeBlocks.list()).toEqual([]);
+    await expectDeadlineKept("2026-11-25T07:59:00Z");
+  });
+
+  it("E1: says when no time at all is free before the deadline", async () => {
+    await setAvailability({ 3: [{ start: "09:00", end: "17:00" }] });
+    const { run } = capture("Lab 5 is due tonight and takes 2 hours.", extracted(labDueToday("23:59")), NO_PHRASING);
+    const result = await run();
+    expect(result.kind === "captured" && result.reply).toContain(
+      '"Lab 5 for CS6983" needs 2 hours, but there is no free time in your working hours before its deadline',
+    );
+  });
+
+  it("E1, E3: says the deadline has passed, plans nothing and keeps the deadline", async () => {
+    await setAvailability({ 2: [{ start: "09:00", end: "17:00" }] });
+    const { run, requests } = capture(
+      "Lab 5 was due at 8 am and takes 2 hours.",
+      extracted(labDueToday("08:00")),
+      NO_PHRASING,
+    );
+    const result = await run();
+
+    expect(result.kind === "captured" && result.reply).toContain(
+      'The deadline of "Lab 5 for CS6983", Tue, Nov 24, 8:00 AM, has passed, so I did not plan a block.',
+    );
+    expect(result.kind === "captured" && result.reply).toContain(
+      "I did not change the deadline; you can set a new date yourself or cancel the task.",
+    );
+    expect(replyFacts(requests).noFit).toEqual([
+      {
+        task: "Lab 5 for CS6983",
+        due: "Tue, Nov 24, 8:00 AM",
+        reason: "deadline passed",
+        alternatives: ["set a new date yourself", "cancel the task"],
+      },
+    ]);
+    expect(await repos.timeBlocks.list()).toEqual([]);
+    await expectDeadlineKept("2026-11-24T16:00:00Z");
+  });
+
+  it("E3: tells the model to offer only the listed alternatives and never to set a deadline", () => {
+    expect(replySystemPrompt()).toContain("offer only its alternatives, as the user's choice");
+    expect(replySystemPrompt()).toContain("never suggest or set a deadline");
+  });
+
+  describe("a shorter session when the whole task does not fit (E2, E5)", () => {
+    // Tuesday 9 to 11 and Wednesday 9 to 10; it is Tuesday 10:00 and the lab is due Wednesday night, so two
+    // separate hours are free and the 2-hour lab fits in neither.
+    const labDueWednesday: ExtractedItem = {
+      ...lab,
+      deadline: { localDate: "2026-11-25", localTime: "23:59", statedByUser: true },
+      estimate: { minutes: 120, statedByUser: true },
+    };
+    const twoHours = { 2: [{ start: "09:00", end: "11:00" }], 3: [{ start: "09:00", end: "10:00" }] };
+    const firstMessage = () =>
+      send("msg-1", "Lab 5 is due Wednesday night and takes 2 hours.", [extracted(labDueWednesday), NO_PHRASING])
+        .result;
+
+    it("proposes the longest free stretch as a shorter session and explains why", async () => {
+      await setAvailability(twoHours);
+      const result = await firstMessage();
+
+      expect(await repos.timeBlocks.list()).toEqual([
+        expect.objectContaining({
+          id: `${LAB_ID}:block`,
+          start: "2026-11-24T18:00:00Z",
+          end: "2026-11-24T19:00:00Z",
+          status: "proposed",
+        }),
+      ]);
+      const reply = result.kind === "captured" ? result.reply : "";
+      expect(reply).toContain(
+        '"Lab 5 for CS6983" needs 2 hours, but the longest free time in your working hours before its deadline, Wed, Nov 25, 11:59 PM, is 1 hour.',
+      );
+      expect(reply).toContain(
+        "I did not change the deadline; you can take the shorter session I suggest, add working hours or set a new date yourself.",
+      );
+      expect(reply).toContain('I suggest a shorter session on "Lab 5 for CS6983" Tue, Nov 24, 10:00 AM to 11:00 AM.');
+      await expectDeadlineKept("2026-11-26T07:59:00Z");
+    });
+
+    it("Accept books the shorter session", async () => {
+      await setAvailability(twoHours);
+      await firstMessage();
+      const accept = { blockId: `${LAB_ID}:block`, start: "2026-11-24T18:00:00Z", reply: "accept" as const };
+      await send("msg-2", "Accept", [NO_PHRASING], undefined, accept).result;
+      expect(await repos.timeBlocks.get(`${LAB_ID}:block`)).toMatchObject({ status: "accepted" });
+    });
+
+    it("Another time proposes the next longest stretch before the deadline", async () => {
+      await setAvailability(twoHours);
+      await firstMessage();
+      const another = { blockId: `${LAB_ID}:block`, start: "2026-11-24T18:00:00Z", reply: "another-time" as const };
+      await send("msg-2", "Another time", [NO_PHRASING], undefined, another).result;
+      // Wednesday 9:00 to 10:00 in Los Angeles.
+      expect(await repos.timeBlocks.list()).toEqual([
+        expect.objectContaining({ start: "2026-11-25T17:00:00Z", end: "2026-11-25T18:00:00Z", status: "proposed" }),
+      ]);
+    });
+
+    it("a retry of the same message saves no second shorter session", async () => {
+      await setAvailability(twoHours);
+      const first = capture(
+        "Lab 5 is due Wednesday night and takes 2 hours.",
+        extracted(labDueWednesday),
+        NO_PHRASING,
+        extracted(labDueWednesday),
+        NO_PHRASING,
+      );
+      await first.run();
+      await first.run();
+      expect(await repos.timeBlocks.list()).toHaveLength(1);
+    });
+  });
+});
+
+describe("templateReply: a preferred time that cannot be met is said, not ignored (E4)", () => {
+  const facts = (blocksProposed: ReplyFacts["blocksProposed"]): ReplyFacts => ({
+    userMessage: "Interview practice before Friday",
+    saved: { goals: [], tasks: [] },
+    deadlinesSet: [],
+    estimatesSet: [],
+    blocksProposed,
+    blocksBooked: [],
+    blocksNotBooked: [],
+    noFit: [],
+    questions: [],
+  });
+
+  it("says no time in the preferred window fits before the deadline, before the suggestion", () => {
+    const { reply } = templateReply(
+      facts([
+        { task: "Interview practice", when: "Thu, Dec 3, 10:00 AM to 11:00 AM", preferenceNotMet: "18:00 to 21:00" },
+      ]),
+    );
+    expect(reply).toBe(
+      'No time in your preferred hours, 18:00 to 21:00, fits "Interview practice" before its deadline. I suggest working on "Interview practice" Thu, Dec 3, 10:00 AM to 11:00 AM.',
+    );
+  });
+
+  it("adds nothing when the preference was met or there is none", () => {
+    const { reply } = templateReply(facts([{ task: "Interview practice", when: "Thu, Dec 3, 6:00 PM to 7:00 PM" }]));
+    expect(reply).toBe('I suggest working on "Interview practice" Thu, Dec 3, 6:00 PM to 7:00 PM.');
+  });
+
+  it("tells the model to say an unmet preference before the suggestion", () => {
+    expect(replySystemPrompt()).toContain("Only for a blocksProposed entry that has preferenceNotMet");
+  });
+});
+
+describe("captureMessage: learning preferences in chat (#20)", () => {
+  const afternoon = {
+    description: "Focused work in the afternoon",
+    scope: "focused work",
+    preferredWindow: { start: "13:00", end: "17:00" },
+  };
+  const evening = {
+    description: "Interview practice in the evening",
+    scope: "interview practice",
+    preferredWindow: { start: "18:00", end: "21:00" },
+  };
+  // Tuesday, Nov 24 ends at Wednesday 00:00 in Los Angeles, 08:00 UTC.
+  const END_OF_TODAY = "2026-11-25T08:00:00Z";
+  const replyFacts = (requests: { system: string; prompt: string }[]) =>
+    JSON.parse(requests.filter((request) => request.system === replySystemPrompt()).at(-1)?.prompt ?? "{}");
+  const learned = (value: Record<string, unknown>): GenerateJsonResult => ({
+    kind: "ok",
+    value: { items: [], ...value },
+  });
+
+  it("L2: a condition gets one question with a proposal, and no preference, context, task or block changes", async () => {
+    const { run, requests } = capture(
+      "I slept badly today.",
+      learned({ conditions: [{ description: "slept badly", proposal: afternoon }] }),
+      NO_PHRASING,
+    );
+    const result = await run();
+
+    expect(await repos.openQuestions.list()).toEqual([
+      expect.objectContaining({
+        id: "msg-1:condition:0",
+        topic: "condition",
+        status: "open",
+        condition: "slept badly",
+        conditionEndsAt: END_OF_TODAY,
+        proposedPreference: afternoon,
+        askedIn: "msg-1:reply",
+      }),
+    ]);
+    expect(await repos.preferences.list()).toEqual([]);
+    expect(await repos.temporaryContexts.list()).toEqual([]);
+    expect(await repos.tasks.list()).toEqual([]);
+    expect(await repos.timeBlocks.list()).toEqual([]);
+    expect(replyFacts(requests).questions).toEqual([
+      { topic: "condition", condition: "slept badly", proposal: "Focused work in the afternoon, 13:00 to 17:00" },
+    ]);
+    expect(result.kind === "captured" && result.reply).toBe(
+      'Is "slept badly" only for today? If it happens often, I can plan this from now on: Focused work in the afternoon, 13:00 to 17:00.',
+    );
+  });
+
+  it("L2: a preference the user states is saved at once as confirmed and said in the reply", async () => {
+    const { run, requests } = capture(
+      "I do interview practice best in the evening, 18:00 to 21:00.",
+      learned({ preferences: [evening] }),
+      NO_PHRASING,
+    );
+    const result = await run();
+
+    expect(await repos.preferences.list()).toEqual([
+      { id: "msg-1:preference:0", userId: ALICE, version: 1, ...evening, status: "confirmed", source: "user-stated" },
+    ]);
+    expect(replyFacts(requests).preferencesSaved).toEqual(["Interview practice in the evening, 18:00 to 21:00"]);
+    expect(result.kind === "captured" && result.reply).toBe(
+      "I will remember: Interview practice in the evening, 18:00 to 21:00.",
+    );
+  });
+
+  it("L2: a stated preference that equals an open one is not saved twice", async () => {
+    await send("msg-1", "I do interview practice best in the evening.", [
+      learned({ preferences: [evening] }),
+      NO_PHRASING,
+    ]).result;
+    await send("msg-2", "Remember, evenings for interview practice.", [
+      learned({
+        preferences: [{ ...evening, description: "interview practice in the evening ", scope: "Interview Practice" }],
+      }),
+      NO_PHRASING,
+    ]).result;
+
+    expect((await repos.preferences.list()).map((p) => p.id)).toEqual(["msg-1:preference:0"]);
+  });
+
+  it("L2: a stated preference with an impossible time is not saved, and the rest of the message is", async () => {
+    const { run } = capture(
+      "Interview practice until midnight, and write the blog post.",
+      learned({ items: [blog], preferences: [{ ...evening, preferredWindow: { start: "18:00", end: "24:00" } }] }),
+      NO_PHRASING,
+    );
+    const result = await run();
+
+    expect(result.kind).toBe("captured");
+    expect(await repos.preferences.list()).toEqual([]);
+    expect((await repos.tasks.list()).map((t) => t.title)).toEqual(["Finish the CS6983 blog post"]);
+  });
+
+  it("L2: a preference longer than the preferences page allows is refused as invalid model output", async () => {
+    const { run } = capture(
+      "Remember this.",
+      learned({ preferences: [{ ...evening, description: "x".repeat(201) }] }),
+      NO_PHRASING,
+    );
+    expect(await run()).toEqual({ kind: "model-invalid-output" });
+    expect(await repos.preferences.list()).toEqual([]);
+  });
+
+  it("L2: condition questions count toward the two questions per reply", async () => {
+    const { run } = capture(
+      "Write the blog post. I slept badly and this week is busy.",
+      learned({
+        items: [blog],
+        conditions: [
+          { description: "slept badly", proposal: afternoon },
+          { description: "busy week", proposal: evening },
+        ],
+      }),
+      NO_PHRASING,
+    );
+    await run();
+
+    expect((await repos.openQuestions.list()).map((q) => q.id).sort()).toEqual(["msg-1:condition:0", BLOG_QUESTION]);
+  });
+});
+
+describe("captureMessage: answering a condition question (#20)", () => {
+  const afternoon = {
+    description: "Focused work in the afternoon",
+    scope: "focused work",
+    preferredWindow: { start: "13:00", end: "17:00" },
+  };
+  const QUESTION = "msg-1:condition:0";
+  const END_OF_TODAY = "2026-11-25T08:00:00Z";
+  const replyFacts = (requests: { system: string; prompt: string }[]) =>
+    JSON.parse(requests.filter((request) => request.system === replySystemPrompt()).at(-1)?.prompt ?? "{}");
+
+  beforeEach(async () => {
+    await send("msg-1", "I slept badly today.", [
+      { kind: "ok", value: { items: [], conditions: [{ description: "slept badly", proposal: afternoon }] } },
+      NO_PHRASING,
+    ]).result;
+  });
+
+  const answered = async () => (await repos.openQuestions.get(QUESTION))?.status;
+  const answer = (value: Record<string, unknown>): GenerateJsonResult => ({
+    kind: "ok",
+    value: { items: [], answers: [{ questionIndex: 0, statedByUser: true, ...value }] },
+  });
+
+  it("L3: Just today saves a context to the end of the day, no preference, and asks the model to read nothing", async () => {
+    const { result, requests } = send("msg-2", "Just today", [NO_PHRASING], {
+      questionId: QUESTION,
+      reply: "temporary",
+    });
+    const outcome = await result;
+
+    expect(await repos.temporaryContexts.list()).toEqual([
+      {
+        id: `${QUESTION}:context`,
+        userId: ALICE,
+        version: 1,
+        description: "slept badly",
+        startsAt: NOW,
+        endsAt: END_OF_TODAY,
+      },
+    ]);
+    expect(await repos.preferences.list()).toEqual([]);
+    expect(await answered()).toBe("answered");
+    expect(requests.filter((request) => request.system !== replySystemPrompt())).toEqual([]);
+    expect(replyFacts(requests).contextsSaved).toEqual([{ condition: "slept badly", through: "Tue, Nov 24" }]);
+    expect(outcome.kind === "captured" && outcome.reply).toBe(
+      'Noted "slept badly" through Tue, Nov 24; your plans from now on stay as they are.',
+    );
+  });
+
+  it("L3: From now on confirms the proposal through the preference rules and says it is remembered", async () => {
+    const { result } = send("msg-2", "From now on", [NO_PHRASING], { questionId: QUESTION, reply: "recurring" });
+    const outcome = await result;
+
+    expect(await repos.preferences.list()).toEqual([
+      {
+        id: `${QUESTION}:preference`,
+        userId: ALICE,
+        version: 1,
+        ...afternoon,
+        status: "confirmed",
+        source: "confirmed-inference",
+      },
+    ]);
+    expect(await repos.temporaryContexts.list()).toEqual([]);
+    expect(await answered()).toBe("answered");
+    expect(outcome.kind === "captured" && outcome.reply).toBe(
+      "I will remember: Focused work in the afternoon, 13:00 to 17:00.",
+    );
+  });
+
+  it("L3: a typed answer is read by the model, which sees the condition and its proposal", async () => {
+    const { result, requests } = send("msg-2", "It keeps happening lately", [
+      answer({ reply: "recurring" }),
+      NO_PHRASING,
+    ]);
+    await result;
+
+    expect(requests[0]?.prompt).toContain(
+      '0. Is "slept badly" only for today, or does it keep happening? If it keeps happening: Focused work in the afternoon, 13:00 to 17:00.',
+    );
+    expect((await repos.preferences.list()).map((p) => [p.id, p.status])).toEqual([
+      [`${QUESTION}:preference`, "confirmed"],
+    ]);
+    expect(await answered()).toBe("answered");
+  });
+
+  it("L3: a typed temporary answer keeps the period the user named", async () => {
+    await send("msg-2", "Just until Thursday", [
+      answer({ reply: "temporary", endsOn: { localDate: "2026-11-26" } }),
+      NO_PHRASING,
+    ]).result;
+
+    // Thursday, Nov 26 ends at Friday 00:00 in Los Angeles.
+    expect((await repos.temporaryContexts.list()).map((c) => c.endsAt)).toEqual(["2026-11-27T08:00:00Z"]);
+  });
+
+  it("L3: never brings back a preference the user removed, and says so", async () => {
+    await repos.preferences.save({
+      id: "pref-old",
+      userId: ALICE,
+      version: 0,
+      ...afternoon,
+      status: "removed",
+      source: "user-stated",
+    });
+    const { result, requests } = send("msg-2", "From now on", [NO_PHRASING], {
+      questionId: QUESTION,
+      reply: "recurring",
+    });
+    const outcome = await result;
+
+    expect((await repos.preferences.list()).map((p) => [p.id, p.status])).toEqual([["pref-old", "removed"]]);
+    expect(await answered()).toBe("answered");
+    expect(replyFacts(requests).preferencesNotSaved).toEqual(["Focused work in the afternoon, 13:00 to 17:00"]);
+    expect(outcome.kind === "captured" && outcome.reply).toBe(
+      'I did not save "Focused work in the afternoon, 13:00 to 17:00", because you removed or corrected it before.',
+    );
+  });
+});
+
+describe("captureMessage: confirmed preferences guide later plans (#21)", () => {
+  const INTERVIEW_ID = "msg-1:task:0";
+  const evening = {
+    description: "Interview practice in the evening",
+    scope: "interview practice",
+    preferredWindow: { start: "18:00", end: "21:00" },
+  };
+  const interview: ExtractedItem = {
+    kind: "task",
+    title: "Practice a mock interview",
+    category: "Career",
+    deadline: { localDate: "2026-11-27", localTime: "23:59", statedByUser: true },
+    estimate: { minutes: 60, statedByUser: true },
+  };
+  const WEEKDAYS_9_TO_22 = Object.fromEntries([1, 2, 3, 4, 5].map((day) => [day, [{ start: "09:00", end: "22:00" }]]));
+
+  async function savePreference(id: string, fields: object, status: Preference["status"] = "confirmed") {
+    await repos.preferences.save({
+      id,
+      userId: ALICE,
+      version: 0,
+      ...evening,
+      ...fields,
+      status,
+      source: "user-stated",
+    });
+  }
+
+  beforeEach(async () => {
+    await setAvailability(WEEKDAYS_9_TO_22);
+  });
+
+  it("U1: lists confirmed preferences for the model and places a linked task in the evening", async () => {
+    await savePreference("pref-evening", {});
+    const { run, requests } = capture(
+      "Practice a mock interview, 1 hour, due Friday.",
+      extracted({ ...interview, preferenceIndex: 0 }),
+      NO_PHRASING,
+    );
+    await run();
+
+    expect(requests[0]?.prompt).toContain(
+      "Confirmed preferences:\n0. Interview practice in the evening (applies to: interview practice), 18:00 to 21:00",
+    );
+    expect(await repos.tasks.get(INTERVIEW_ID)).toMatchObject({ preferenceScope: "interview practice" });
+    // Tuesday 18:00 to 19:00 in Los Angeles, although 10:00 is free now.
+    expect(await repos.timeBlocks.list()).toEqual([
+      expect.objectContaining({ start: "2026-11-25T02:00:00Z", end: "2026-11-25T03:00:00Z", status: "proposed" }),
+    ]);
+  });
+
+  const replyFacts = (requests: { system: string; prompt: string }[]) =>
+    JSON.parse(requests.filter((request) => request.system === replySystemPrompt()).at(-1)?.prompt ?? "{}");
+  // Each evening from Tuesday to Friday, 18:00 to 21:00 in Los Angeles, is taken.
+  async function fillEvenings() {
+    for (const day of ["25", "26", "27", "28"]) {
+      await repos.fixedCommitments.save({
+        id: `evening-${day}`,
+        userId: ALICE,
+        version: 0,
+        start: `2026-11-${day}T02:00:00Z`,
+        end: `2026-11-${day}T05:00:00Z`,
+      });
+    }
+  }
+
+  it("U2: when no evening slot fits before the deadline, the proposal says so and the deadline stays", async () => {
+    await savePreference("pref-evening", {});
+    await fillEvenings();
+    const { run, requests } = capture(
+      "Practice a mock interview, 1 hour, due Friday.",
+      extracted({ ...interview, preferenceIndex: 0 }),
+      NO_PHRASING,
+    );
+    const result = await run();
+
+    // Tuesday 10:00 to 11:00, the earliest free slot outside the evenings.
+    expect(await repos.timeBlocks.list()).toEqual([
+      expect.objectContaining({ start: "2026-11-24T18:00:00Z", end: "2026-11-24T19:00:00Z", status: "proposed" }),
+    ]);
+    expect(replyFacts(requests).blocksProposed).toEqual([
+      {
+        task: "Practice a mock interview",
+        when: "Tue, Nov 24, 10:00 AM to 11:00 AM",
+        preferenceNotMet: "18:00 to 21:00",
+      },
+    ]);
+    expect(result.kind === "captured" && result.reply).toContain(
+      'No time in your preferred hours, 18:00 to 21:00, fits "Practice a mock interview" before its deadline. I suggest working on "Practice a mock interview" Tue, Nov 24, 10:00 AM to 11:00 AM.',
+    );
+    expect((await repos.tasks.get(INTERVIEW_ID))?.deadline).toEqual({ at: "2026-11-28T07:59:00Z", source: "external" });
+  });
+
+  it("U3: a removed preference is not used or shown, even when an older message mentions it", async () => {
+    await savePreference("pref-evening", {}, "removed");
+    await repos.messages.save({
+      id: "old-1",
+      userId: ALICE,
+      version: 0,
+      chatDate: "2026-11-23",
+      role: "user",
+      text: "I do interview practice best in the evening.",
+      createdAt: "2026-11-23T18:00:00Z",
+    });
+    const { run, requests } = capture(
+      "Practice a mock interview, 1 hour, due Friday.",
+      extracted({ ...interview, preferenceIndex: 0 }),
+      NO_PHRASING,
+    );
+    await run();
+
+    expect(requests[0]?.prompt).not.toContain("Confirmed preferences");
+    expect(await repos.tasks.get(INTERVIEW_ID)).not.toHaveProperty("preferenceScope");
+    expect(await repos.timeBlocks.list()).toEqual([
+      expect.objectContaining({ start: "2026-11-24T18:00:00Z", end: "2026-11-24T19:00:00Z" }),
+    ]);
+  });
+
+  it("U3: a corrected preference gives way to its replacement", async () => {
+    await repos.preferences.save({
+      id: "pref-evening",
+      userId: ALICE,
+      version: 0,
+      ...evening,
+      status: "corrected",
+      source: "user-stated",
+      supersededBy: "pref-afternoon",
+    });
+    await savePreference("pref-afternoon", {
+      description: "Interview practice in the afternoon",
+      preferredWindow: { start: "13:00", end: "17:00" },
+    });
+    await capture(
+      "Practice a mock interview, 1 hour, due Friday.",
+      extracted({ ...interview, preferenceIndex: 0 }),
+      NO_PHRASING,
+    ).run();
+
+    // Tuesday 13:00 to 14:00 in Los Angeles, not the corrected evening.
+    expect(await repos.timeBlocks.list()).toEqual([
+      expect.objectContaining({ start: "2026-11-24T21:00:00Z", end: "2026-11-24T22:00:00Z" }),
+    ]);
+  });
+
+  it("U3: Another time keeps looking inside the preferred window", async () => {
+    await savePreference("pref-evening", {});
+    await send("msg-1", "Practice a mock interview, 1 hour, due Friday.", [
+      extracted({ ...interview, preferenceIndex: 0 }),
+      NO_PHRASING,
+    ]).result;
+    await send("msg-2", "Another time", [NO_PHRASING], undefined, {
+      blockId: `${INTERVIEW_ID}:block`,
+      start: "2026-11-25T02:00:00Z",
+      reply: "another-time",
+    }).result;
+
+    // Tuesday 19:00 to 20:00, right after the slot the user turned down, still in the evening.
+    expect(await repos.timeBlocks.list()).toEqual([
+      expect.objectContaining({ start: "2026-11-25T03:00:00Z", end: "2026-11-25T04:00:00Z", status: "proposed" }),
+    ]);
+  });
+
+  it("U4: a fixed commitment in the evening is never overridden by the preference", async () => {
+    await savePreference("pref-evening", {});
+    await repos.fixedCommitments.save({
+      id: "class",
+      userId: ALICE,
+      version: 0,
+      start: "2026-11-25T02:00:00Z",
+      end: "2026-11-25T03:00:00Z",
+    });
+    await capture(
+      "Practice a mock interview, 1 hour, due Friday.",
+      extracted({ ...interview, preferenceIndex: 0 }),
+      NO_PHRASING,
+    ).run();
+
+    // Tuesday 19:00 to 20:00: still in the evening, after the 18:00 to 19:00 commitment.
+    expect(await repos.timeBlocks.list()).toEqual([
+      expect.objectContaining({ start: "2026-11-25T03:00:00Z", end: "2026-11-25T04:00:00Z" }),
+    ]);
+  });
+
+  it("U4: a deadline before the evening is never overridden by the preference", async () => {
+    await savePreference("pref-evening", {});
+    const { run, requests } = capture(
+      "Practice a mock interview, 1 hour, due today at 5 pm.",
+      extracted({
+        ...interview,
+        deadline: { localDate: "2026-11-24", localTime: "17:00", statedByUser: true },
+        preferenceIndex: 0,
+      }),
+      NO_PHRASING,
+    );
+    await run();
+
+    expect(await repos.timeBlocks.list()).toEqual([
+      expect.objectContaining({ start: "2026-11-24T18:00:00Z", end: "2026-11-24T19:00:00Z" }),
+    ]);
+    expect(replyFacts(requests).blocksProposed[0]).toMatchObject({ preferenceNotMet: "18:00 to 21:00" });
+    expect((await repos.tasks.get(INTERVIEW_ID))?.deadline).toEqual({ at: "2026-11-25T01:00:00Z", source: "external" });
+  });
+
+  it("U1: a confirmed 'all' preference applies to a task the model linked to none", async () => {
+    await savePreference("pref-all", {
+      description: "Afternoons for everything",
+      scope: "all",
+      preferredWindow: { start: "13:00", end: "17:00" },
+    });
+    await capture("Practice a mock interview, 1 hour, due Friday.", extracted(interview), NO_PHRASING).run();
+
+    // Tuesday 13:00 to 14:00 in Los Angeles.
+    expect(await repos.timeBlocks.list()).toEqual([
+      expect.objectContaining({ start: "2026-11-24T21:00:00Z", end: "2026-11-24T22:00:00Z" }),
+    ]);
   });
 });

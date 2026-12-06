@@ -1,8 +1,10 @@
 import { boolean, date, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import type {
   Deadline,
+  EditedRecord,
   GoalStatus,
   LocalWindow,
+  OpenQuestion,
   OpenQuestionTopic,
   PreferenceStatus,
   ProgressReportKind,
@@ -67,6 +69,7 @@ export const tasks = pgTable(
     status: text("status").$type<TaskStatus>().notNull(),
     remindersEnabled: boolean("reminders_enabled").notNull(),
     acceptance: text("acceptance").$type<Task["acceptance"]>().notNull(),
+    preferenceScope: text("preference_scope"),
   },
   (t) => [index("tasks_user_idx").on(t.userId), index("tasks_user_goal_idx").on(t.userId, t.goalId)],
 );
@@ -163,6 +166,9 @@ export const openQuestions = pgTable(
     proposedMinutes: integer("proposed_minutes"),
     answerOptions: jsonb("answer_options").$type<string[]>(),
     askedIn: text("asked_in"),
+    condition: text("condition"),
+    conditionEndsAt: instant("condition_ends_at"),
+    proposedPreference: jsonb("proposed_preference").$type<NonNullable<OpenQuestion["proposedPreference"]>>(),
   },
   (t) => [index("open_questions_user_idx").on(t.userId)],
 );
@@ -177,4 +183,15 @@ export const progressReports = pgTable(
     reportedAt: instant("reported_at").notNull(),
   },
   (t) => [index("progress_reports_user_task_idx").on(t.userId, t.taskId)],
+);
+
+export const planEdits = pgTable(
+  "plan_edits",
+  {
+    ...owned(),
+    changes: jsonb("changes").$type<EditedRecord[]>().notNull(),
+    madeAt: instant("made_at").notNull(),
+    status: text("status").$type<"applied" | "undone">().notNull(),
+  },
+  (t) => [index("plan_edits_user_made_at_idx").on(t.userId, t.madeAt)],
 );

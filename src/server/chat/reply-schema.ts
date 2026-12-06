@@ -4,7 +4,26 @@ import { z } from "zod";
 export type ReplyQuestion =
   | { topic: "deadline"; task: string; suggestedTarget?: string }
   | { topic: "effort"; task: string; suggestedEstimate?: string }
-  | { topic: "availability"; task: string };
+  | { topic: "availability"; task: string }
+  // Whether a condition the user described is only for now, with the preference to plan by if it keeps happening.
+  | { topic: "condition"; condition: string; proposal: string };
+
+// What the user may choose when work does not fit; the assistant offers these and applies none of them.
+// Worded as the end of "you can ...", so the model and the template use the same phrases.
+export type NoFitAlternative =
+  "take the shorter session I suggest" | "add working hours" | "set a new date yourself" | "cancel the task";
+
+export type NoFit =
+  | { task: string; due: string; reason: "deadline passed"; alternatives: NoFitAlternative[] }
+  | {
+      task: string;
+      due: string;
+      reason: "not enough free time before the deadline";
+      needed: string;
+      // Missing when no time at all is free before the deadline.
+      longestFree?: string;
+      alternatives: NoFitAlternative[];
+    };
 
 // Only structured facts that were already saved or decided; the model words them and adds nothing.
 export interface ReplyFacts {
@@ -13,13 +32,22 @@ export interface ReplyFacts {
   deadlinesSet: { task: string; due: string; kind: "due date" | "agreed target" }[];
   estimatesSet: { task: string; duration: string; kind: "your estimate" | "my estimate" }[];
   workingHoursSet?: string;
+  // Preferences the user stated and that were saved, such as "Interview practice in the evening, 18:00 to 21:00".
+  preferencesSaved?: string[];
+  // Conditions the user said are only for now, and the last day they last, such as "Tue, Nov 24".
+  contextsSaved?: { condition: string; through: string }[];
+  // Proposals the user confirmed that were not saved, because they corrected or removed the same preference before.
+  preferencesNotSaved?: string[];
   // Proposed blocks wait for Accept; booked blocks were just accepted.
-  blocksProposed: { task: string; when: string }[];
+  // shorterSession: the whole task does not fit, so this is the longest free stretch (explained in noFit).
+  // preferenceNotMet: the user's preferred hours, such as "18:00 to 21:00", when nothing in them fits.
+  blocksProposed: { task: string; when: string; shorterSession?: boolean; preferenceNotMet?: string }[];
   blocksBooked: { task: string; when: string }[];
   // The user pressed Accept, but the time was no longer free; a new proposal may follow in blocksProposed.
   blocksNotBooked: { task: string; when: string; reason: string }[];
-  // Tasks with a deadline for which no block fits in the user's working hours before it.
-  noFit: { task: string; reason: "deadline passed" | "no free time before the deadline" }[];
+  // Tasks with a deadline for which the whole estimate does not fit in the user's working hours before it, with
+  // the facts that explain why and what the user may choose instead. The deadline itself never changes.
+  noFit: NoFit[];
   questions: ReplyQuestion[];
 }
 
@@ -40,10 +68,16 @@ export const replySchema = z.object({
 export function replySystemPrompt(): string {
   return [
     "You write a planning assistant's short chat reply. Write it in the language of userMessage.",
-    "Confirm only what saved, deadlinesSet, estimatesSet, workingHoursSet, blocksProposed, blocksBooked,",
-    "blocksNotBooked and noFit contain, keeping titles, dates, times and durations as given; add no other facts, and",
+    "Confirm only what saved, deadlinesSet, estimatesSet, workingHoursSet, preferencesSaved, blocksProposed,",
+    "blocksBooked, blocksNotBooked and noFit contain, keeping titles, dates, times and durations as given; add no other facts, and",
     "never suggest a date or duration that the facts do not give. Present a proposed block as",
-    "a suggestion the user can accept, and a noFit entry as a conflict to discuss, without changing the deadline.",
+    "a suggestion the user can accept. Explain each noFit entry as a conflict with its facts: the deadline passed;",
+    "or the task needs `needed` while the longest free stretch before the deadline is `longestFree` (when longestFree",
+    "is missing, no time at all is free). Say the deadline was not changed, then offer only its alternatives, as the",
+    "user's choice, in a natural sentence such as 'you can add working hours or set a new date yourself'. Keep every",
+    "deadline as given: never suggest or set a deadline. A blocksProposed entry with shorterSession is the shorter",
+    "session for that noFit entry. Only for a blocksProposed entry that has preferenceNotMet, first say that no time",
+    "in those preferred hours fits before the deadline; never mention preferred hours otherwise.",
     "A blocksNotBooked entry means the user accepted that time but it was no longer free: say it was not booked and",
     "why, before any new proposal.",
     "Then ask each entry of questions in order. deadline: without suggestedTarget, ask when the task is due and",
@@ -51,6 +85,10 @@ export function replySystemPrompt(): string {
     "without suggestedEstimate, ask how long the task will take and offer to estimate it; with suggestedEstimate,",
     "give it as your estimate and ask the user to agree. availability: ask when the user usually works, so blocks",
     "can be planned, and return up to 3 likely answers in answerOptions, such as 'Weekdays 9:00 to 17:00'.",
+    "condition: ask whether the condition is only for today or keeps happening, and say that if it keeps happening",
+    "you can plan by its proposal from now on; change nothing yet. Say each preferencesSaved entry is remembered.",
+    "For each contextsSaved entry, say it is noted only through that day and future plans stay as they are. For each",
+    "preferencesNotSaved entry, say it was not saved because the user removed or corrected it before.",
     "Return each question's wording in questions, one entry per entry of the questions field and nothing else:",
     "a proposed block, a booked block or a conflict is said in reply only, never added to questions. No markdown.",
   ].join(" ");
