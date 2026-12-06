@@ -16,11 +16,11 @@ Not a TDD feature (p3-work-split.md); the small pieces with logic get unit tests
 
 ## Design
 
-- `desktop/main.ts`: creates one `BrowserWindow` (about 420 x 640, frameless title bar, centered on the active screen), the tray item and the global shortcut; hides instead of closing until Quit.
-- `desktop/window-toggle.ts`: pure `nextAction({ visible, focused })` returning `show` or `hide`, with tests.
-- `desktop/app-url.ts`: reads `APC_URL`, defaults to production, accepts only `https:` URLs (or `http://localhost`), with tests.
-- Security: `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, no preload script. Navigation stays on the app's origin; any other link opens in the default browser (`shell.openExternal`).
-- Tooling: TypeScript compiled with `tsc` to `desktop/dist`; Vitest for the two pure modules. Root ESLint and Prettier ignore nothing new; CI runs the desktop tests in the `checks` job.
+- `desktop/src/main.ts`: creates one `BrowserWindow` (about 420 x 640, inset title bar, centered on the active screen), the tray item and the global shortcut; hides instead of closing until Quit.
+- `desktop/src/window-toggle.ts`: pure `shortcutAction({ visible, focused })` returning `show` or `hide`, with tests.
+- `desktop/src/app-url.ts`: reads `APC_URL`, defaults to production, accepts only `https:` URLs (or `http://localhost`), with tests; `isSameOrigin` for navigation.
+- Security: `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, no preload script. Navigation and server redirects stay on the app's origin (`will-navigate`, `will-redirect`); any other `http(s)` link opens in the default browser (`shell.openExternal`).
+- Tooling: TypeScript compiled with `tsc` to `desktop/dist`; Vitest for the two pure modules. The root `tsconfig.json` excludes `desktop/`, and root ESLint and Prettier ignore `desktop/dist` and `desktop/node_modules`; CI runs the desktop type check, tests and audit in the `checks` job.
 - No packaging or signing for now: the companion runs from source with `npm start`. A signed `.app` is out of scope for the course demo.
 
 ## Decisions

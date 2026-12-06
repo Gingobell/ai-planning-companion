@@ -35,11 +35,14 @@ function createWindow(home: URL): BrowserWindow {
     if (!isSameOrigin(url, home) && /^https?:/.test(url)) void shell.openExternal(url);
     return { action: "deny" };
   });
-  win.webContents.on("will-navigate", (event, url) => {
+  // Server redirects do not fire will-navigate, so both are checked.
+  const keepOnApp = (event: Electron.Event, url: string) => {
     if (isSameOrigin(url, home)) return;
     event.preventDefault();
     if (/^https?:/.test(url)) void shell.openExternal(url);
-  });
+  };
+  win.webContents.on("will-navigate", keepOnApp);
+  win.webContents.on("will-redirect", keepOnApp);
 
   win.webContents.on("before-input-event", (event, input) => {
     if (input.type === "keyDown" && input.key === "Escape") {
