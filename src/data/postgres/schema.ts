@@ -1,6 +1,7 @@
 import { boolean, date, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import type {
   Deadline,
+  EditedRecord,
   GoalStatus,
   LocalWindow,
   OpenQuestionTopic,
@@ -177,4 +178,15 @@ export const progressReports = pgTable(
     reportedAt: instant("reported_at").notNull(),
   },
   (t) => [index("progress_reports_user_task_idx").on(t.userId, t.taskId)],
+);
+
+export const planEdits = pgTable(
+  "plan_edits",
+  {
+    ...owned(),
+    changes: jsonb("changes").$type<EditedRecord[]>().notNull(),
+    madeAt: instant("made_at").notNull(),
+    status: text("status").$type<"applied" | "undone">().notNull(),
+  },
+  (t) => [index("plan_edits_user_made_at_idx").on(t.userId, t.madeAt)],
 );

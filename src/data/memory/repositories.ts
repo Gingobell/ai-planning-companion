@@ -6,6 +6,7 @@ import type {
   Message,
   OpenQuestion,
   OwnedRecord,
+  PlanEdit,
   Preference,
   ProgressReport,
   Reminder,
@@ -80,8 +81,10 @@ function ownedRepository<R extends OwnedRecord>(
       const taken = table.has(record.id) || uniqueKeyTaken(userId, record);
       return saveVersioned(table, record, stored, taken);
     },
-    async remove(userId, id) {
-      if (visible(userId, id) !== undefined) table.delete(id);
+    async remove(userId, id, version) {
+      const record = visible(userId, id);
+      if (record === undefined || (version !== undefined && record.version !== version)) return false;
+      return table.delete(id);
     },
   };
 }
@@ -106,6 +109,7 @@ export function createMemoryStore(): MemoryStore {
     messages: new Map<Id, Message>(),
     openQuestions: new Map<Id, OpenQuestion>(),
     progressReports: new Map<Id, ProgressReport>(),
+    planEdits: new Map<Id, PlanEdit>(),
   };
 
   const isDue = (reminder: Reminder, at: string) =>
@@ -172,6 +176,7 @@ export function createMemoryStore(): MemoryStore {
     },
     openQuestions: ownedRepository(tables.openQuestions),
     progressReports: ownedRepository(tables.progressReports),
+    planEdits: ownedRepository(tables.planEdits),
   };
 
   // Server-only: due reminders across all users, for the reminder job.

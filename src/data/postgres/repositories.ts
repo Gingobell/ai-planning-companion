@@ -68,8 +68,10 @@ function ownedRepository<R extends OwnedRecord, T extends OwnedTable>(
       assertOwner(userId, record);
       return saveVersioned(db, table, record, mapper.toRow, owns(userId, record.id), () => get(userId, record.id));
     },
-    async remove(userId, id) {
-      await db.delete(table).where(owns(userId, id));
+    async remove(userId, id, version) {
+      const where = version === undefined ? owns(userId, id) : and(owns(userId, id), eq(table.version, version));
+      const removed = await db.delete(table).where(where).returning({ id: table.id });
+      return removed.length > 0;
     },
   };
 }
@@ -161,6 +163,7 @@ export function createPostgresRepositories(db: Database): Repositories {
     },
     openQuestions: ownedRepository(db, schema.openQuestions, mappers.openQuestionMapper),
     progressReports: ownedRepository(db, schema.progressReports, mappers.progressReportMapper),
+    planEdits: ownedRepository(db, schema.planEdits, mappers.planEditMapper),
   };
 }
 

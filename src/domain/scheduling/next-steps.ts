@@ -1,14 +1,27 @@
 import { Temporal } from "temporal-polyfill";
 import { recommendTimeBlock } from "@/domain/scheduling/recommend-time-block";
-import type { FixedCommitment, OpenQuestion, Task, TimeBlock, TimeInterval, User } from "@/domain/records";
+import type {
+  FixedCommitment,
+  Id,
+  LocalWindow,
+  OpenQuestion,
+  Task,
+  TimeBlock,
+  TimeInterval,
+  User,
+} from "@/domain/records";
 
 // What the assistant does next for a task that has a deadline: ask how long it takes, ask when the user
 // usually works, propose a time block, or say that nothing fits before the deadline.
 export type SchedulingStep =
   | { kind: "ask-effort"; task: Task }
   | { kind: "ask-availability"; task: Task }
-  | { kind: "propose"; task: Task; block: TimeBlock }
-  | { kind: "no-fit"; task: Task; reason: "deadline-passed" | "no-free-slot" };
+  // preferenceNotMet is the task's preferred time of day when no slot inside it fits before the deadline.
+  | { kind: "propose"; task: Task; block: TimeBlock; preferenceNotMet?: LocalWindow }
+  // The whole estimate does not fit before the deadline, so the longest free stretch is offered as one session.
+  | { kind: "propose-shorter"; task: Task; block: TimeBlock; neededMinutes: number; preferenceNotMet?: LocalWindow }
+  | { kind: "no-fit"; task: Task; reason: "deadline-passed" }
+  | { kind: "no-fit"; task: Task; reason: "no-free-slot"; neededMinutes: number; longestFreeMinutes: number };
 
 export interface NextSchedulingStepsInput {
   // The tasks to consider, in the order they should be handled.
@@ -22,9 +35,17 @@ export interface NextSchedulingStepsInput {
   limit: number;
   // Slots the user turned down ("Another time"), kept free for this proposal.
   rejected?: TimeInterval[];
+  // The preferred time of day for a task, by task id; tried first, never over commitments or the deadline.
+  preferredWindows?: Partial<Record<Id, LocalWindow>>;
 }
 
 export const blockId = (taskId: string): string => `${taskId}:block`;
+
+// A shorter session is offered only when at least this much time is free before the deadline.
+export const MIN_SESSION_MINUTES = 30;
+
+export const intervalMinutes = ({ start, end }: TimeInterval): number =>
+  Temporal.Instant.from(start).until(Temporal.Instant.from(end)).total({ unit: "minutes" });
 
 export interface ProposedBlockCheckInput {
   block: TimeBlock;
@@ -37,7 +58,7 @@ export type ProposedBlockCheck = { kind: "free" } | { kind: "taken"; reason: "st
 
 const before = (a: string, b: string) => Temporal.Instant.compare(a, b) < 0;
 // Touching edges are not overlaps, as in recommendTimeBlock.
-const overlaps = (a: TimeInterval, b: TimeInterval) => before(a.start, b.end) && before(b.start, a.end);
+export const overlaps = (a: TimeInterval, b: TimeInterval) => before(a.start, b.end) && before(b.start, a.end);
 
 // A proposal waits for Accept while commitments and other blocks may be added, so Accept books it only if its
 // time is still free and has not started (PRD Section 6: never double-booked, changes build on the latest state).
@@ -79,6 +100,9 @@ export function nextSchedulingSteps(input: NextSchedulingStepsInput): Scheduling
       askedAvailability = true;
       continue;
     }
+    const preferred = input.preferredWindows?.[task.id];
+    // A preferred window is a wish: when nothing inside it fits before the deadline, the user is told (US-05).
+    const notMet = preferred === undefined ? {} : { preferenceNotMet: preferred };
     const recommendation = recommendTimeBlock({
       now,
       timeZone: user.timeZone,
@@ -86,20 +110,44 @@ export function nextSchedulingSteps(input: NextSchedulingStepsInput): Scheduling
       availability: user.availability,
       fixedCommitments: busy,
       existingBlocks: [],
+      ...(preferred === undefined ? {} : { preferredWindow: preferred }),
+    });
+    const proposal = (interval: TimeInterval): TimeBlock => ({
+      id: blockId(task.id),
+      userId: user.id,
+      version: 0,
+      taskId: task.id,
+      ...interval,
+      status: "proposed",
     });
     if (recommendation.kind === "scheduled") {
-      const block: TimeBlock = {
-        id: blockId(task.id),
-        userId: user.id,
-        version: 0,
-        taskId: task.id,
-        ...recommendation.block,
-        status: "proposed",
-      };
-      steps.push({ kind: "propose", task, block });
+      const flag = recommendation.preference === "unavailable" ? notMet : {};
+      steps.push({ kind: "propose", task, block: proposal(recommendation.block), ...flag });
       busy.push(recommendation.block);
+    } else if (recommendation.kind === "infeasible" && recommendation.reason === "deadline-passed") {
+      steps.push({ kind: "no-fit", task, reason: "deadline-passed" });
     } else if (recommendation.kind === "infeasible") {
-      steps.push({ kind: "no-fit", task, reason: recommendation.reason });
+      // The deadline stays as it is (PRD US-02); the longest free stretch is offered as a shorter session.
+      const free = recommendation.longestFree;
+      const freeMinutes = free === undefined ? 0 : intervalMinutes(free);
+      if (free !== undefined && freeMinutes >= MIN_SESSION_MINUTES) {
+        steps.push({
+          kind: "propose-shorter",
+          task,
+          block: proposal(free),
+          neededMinutes: task.estimatedMinutes,
+          ...notMet,
+        });
+        busy.push(free);
+      } else {
+        steps.push({
+          kind: "no-fit",
+          task,
+          reason: "no-free-slot",
+          neededMinutes: task.estimatedMinutes,
+          longestFreeMinutes: freeMinutes,
+        });
+      }
     }
   }
   return steps;

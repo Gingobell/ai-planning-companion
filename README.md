@@ -8,7 +8,7 @@ Built by Jingyi Fu and Sihui Lyu for CS6983 Project 3.
 
 Live app: https://ai-planning-companion.vercel.app
 
-Project 3 is being built in stages. Homework 4 is the first stage and is complete: the time block recommendation rules. Sprint 1 starts on November 24. The app shell is in place: run `npm run dev` and open http://localhost:3000 to see the sidebar with Chat, Today, Week, Goals & tasks and Preferences. Chat works: tell it a goal or task in a sentence and it saves it, then asks for the deadline of any task without one (at most two questions at a time). Pick a numbered answer under the question (or press its number key) or just type. If there is no fixed date, it suggests a target date on a card; Accept saves it, Another time lets you give your own date. Once a task has a deadline, it asks how long the task takes (or offers its own estimate, marked Estimate, for you to accept) and, the first time, when you usually work. Then it proposes a specific time block on a card, such as Tue, Dec 1, 10:00 AM to 12:00 PM: Accept books it if the time is still free (otherwise it says why and proposes the next free slot), Another time offers the next free slot. A task without a deadline is never scheduled. The other pages are placeholders until their features are built.
+Project 3 is being built in stages. Homework 4 is the first stage and is complete: the time block recommendation rules. Sprint 1 starts on November 24. The app shell is in place: run `npm run dev` and open http://localhost:3000 to see the sidebar with Chat, Today, Week, Goals & tasks and Preferences. Chat works: tell it a goal or task in a sentence and it saves it, then asks for the deadline of any task without one (at most two questions at a time). Pick a numbered answer under the question (or press its number key) or just type. If there is no fixed date, it suggests a target date on a card; Accept saves it, Another time lets you give your own date. Once a task has a deadline, it asks how long the task takes (or offers its own estimate, marked Estimate, for you to accept) and, the first time, when you usually work. Then it proposes a specific time block on a card, such as Tue, Dec 1, 10:00 AM to 12:00 PM: Accept books it if the time is still free (otherwise it says why and proposes the next free slot), Another time offers the next free slot. If the task does not fit before its deadline, the assistant says why (the deadline has passed, or how long the task needs against the longest free time in your working hours) and never moves the deadline: it offers the longest free stretch of at least 30 minutes as a shorter session on a card, and suggests adding working hours or setting a new date yourself. A task without a deadline is never scheduled. Direct editing is built on the server and appears with the Today, Week and Goals pages: moving or removing a time block, or changing a task's title, category, deadline, priority, estimate or goal, is saved at once and shows what changed, with Undo for the latest edit. An edit that would clash (an overlap, a time already past, a block after its deadline) is not saved, and the app says why; moving a block never moves the deadline. The other pages are placeholders until their features are built.
 
 ## Project 3 plan
 
@@ -31,6 +31,56 @@ Project 3 is being built in stages. Homework 4 is the first stage and is complet
 | Course requirements and their status | [docs/plans/p3-requirements.md](docs/plans/p3-requirements.md) |
 | UI style and design rules | [DESIGN.md](DESIGN.md) |
 | Stack, architecture, conventions and the rule file index for AI agents | [CLAUDE.md](CLAUDE.md) |
+
+## Architecture
+
+```mermaid
+flowchart TB
+  user([User])
+
+  subgraph clients[Clients]
+    web["Web app in the browser<br/>Chat, Today, Week, Goals, Preferences"]
+    mac["Mac companion, Electron<br/>shortcut opens a small window<br/>with the web chat (planned, #39)"]
+  end
+
+  subgraph vercel["Next.js app on Vercel"]
+    proxy["Sign-in check<br/>src/proxy.ts"]
+    pages["Pages and components<br/>src/app, src/components"]
+    actions["Server actions<br/>src/server: chat, editing, preferences<br/>every input checked with zod"]
+    session["getCurrentUser()<br/>repositories bound to the signed-in user"]
+    domain["Domain rules, pure TypeScript<br/>src/domain: capture, clarification,<br/>scheduling, editing, progress,<br/>preferences, reminders"]
+    llm["LanguageModel adapter<br/>src/llm, answers checked with zod"]
+    data["Data layer, Drizzle<br/>src/data/postgres"]
+    authApi["Auth API route<br/>src/app/api/auth"]
+    runner["Reminder and check-in runner<br/>(planned, #23)"]
+  end
+
+  gemini[("Google Gemini API")]
+  neon[("Neon Postgres<br/>app tables")]
+  neonAuth[("Neon Auth<br/>users in the neon_auth schema")]
+
+  user --> web
+  user -.-> mac
+  mac -. loads .-> web
+  web --> proxy --> pages
+  web -- sign in --> authApi --> neonAuth
+  pages --> actions
+  actions --> domain
+  actions --> session --> data --> neon
+  actions --> llm --> gemini
+  runner -.-> domain
+  runner -.-> data
+  runner -. check-ins in chat .-> web
+  neonAuth --- neon
+
+  classDef planned stroke-dasharray: 5 5
+  class mac,runner planned
+```
+
+- A chat message goes from the web app to a server action, which asks Gemini through the adapter to read it, passes what Gemini proposes through the domain rules, and saves the result through the data layer. Gemini only proposes; the rules decide what is saved.
+- The domain rules never call out to the database, the model or the framework, so arrows only point into them.
+- Every read and write goes through `getCurrentUser()`, whose repositories only reach the signed-in user's records.
+- Dashed parts are planned and not deployed yet. Each preview deploy gets its own Neon database branch; production deploys from `main`.
 
 ## Homework 4
 
