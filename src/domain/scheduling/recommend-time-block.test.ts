@@ -119,7 +119,11 @@ describe("recommendTimeBlock", () => {
       const result = recommendTimeBlock(
         withDeadline({ task: { estimatedMinutes: 60, deadline: local("2026-11-23T09:30") } }),
       );
-      expect(result).toEqual({ kind: "infeasible", reason: "no-free-slot" });
+      expect(result).toEqual({
+        kind: "infeasible",
+        reason: "no-free-slot",
+        longestFree: { start: local("2026-11-23T09:00"), end: local("2026-11-23T09:30") },
+      });
     });
 
     it("returns no-free-slot when every window before the deadline is booked", () => {
@@ -137,6 +141,38 @@ describe("recommendTimeBlock", () => {
         withDeadline({ task: { estimatedMinutes: 60, deadline: local("2026-11-23T07:00") } }),
       );
       expect(result).toEqual({ kind: "infeasible", reason: "deadline-passed" });
+    });
+
+    it("reports the longest free stretch before the deadline, skipping commitments and existing blocks", () => {
+      const result = recommendTimeBlock(
+        withDeadline({
+          task: { estimatedMinutes: 180, deadline: local("2026-11-23T17:00") },
+          fixedCommitments: [{ start: local("2026-11-23T10:00"), end: local("2026-11-23T11:00") }],
+          existingBlocks: [{ start: local("2026-11-23T13:00"), end: local("2026-11-23T15:00") }],
+        }),
+      );
+      // Free: 9:00-10:00, 11:00-13:00 and 15:00-17:00; the earliest of the two longest wins.
+      expect(result).toEqual({
+        kind: "infeasible",
+        reason: "no-free-slot",
+        longestFree: { start: local("2026-11-23T11:00"), end: local("2026-11-23T13:00") },
+      });
+    });
+
+    it("rounds the longest free stretch down to whole 15-minute slots", () => {
+      const result = recommendTimeBlock(
+        withDeadline({
+          task: { estimatedMinutes: 180, deadline: local("2026-11-23T17:00") },
+          fixedCommitments: [
+            { start: local("2026-11-23T10:00"), end: local("2026-11-23T11:10") },
+            { start: local("2026-11-23T13:00"), end: local("2026-11-23T17:00") },
+          ],
+        }),
+      );
+      // 11:10-13:00 is 110 minutes, kept as 105.
+      expect(result).toMatchObject({
+        longestFree: { start: local("2026-11-23T11:10"), end: local("2026-11-23T12:55") },
+      });
     });
 
     it("leaves the input, including the deadline, unchanged when infeasible", () => {

@@ -8,7 +8,7 @@ Built by Jingyi Fu and Sihui Lyu for CS6983 Project 3.
 
 Live app: https://ai-planning-companion.vercel.app
 
-Project 3 is being built in stages. Homework 4 is the first stage and is complete: the time block recommendation rules. Sprint 1 starts on November 24. The app shell is in place: run `npm run dev` and open http://localhost:3000 to see the sidebar with Chat, Today, Week, Goals & tasks and Preferences. Chat works: tell it a goal or task in a sentence and it saves it, then asks for the deadline of any task without one (at most two questions at a time). Pick a numbered answer under the question (or press its number key) or just type. If there is no fixed date, it suggests a target date on a card; Accept saves it, Another time lets you give your own date. Once a task has a deadline, it asks how long the task takes (or offers its own estimate, marked Estimate, for you to accept) and, the first time, when you usually work. Then it proposes a specific time block on a card, such as Tue, Dec 1, 10:00 AM to 12:00 PM: Accept books it if the time is still free (otherwise it says why and proposes the next free slot), Another time offers the next free slot. A task without a deadline is never scheduled. The other pages are placeholders until their features are built.
+Project 3 is being built in stages. Homework 4 is the first stage and is complete: the time block recommendation rules. Sprint 1 starts on November 24. The app shell is in place: run `npm run dev` and open http://localhost:3000 to see the sidebar with Chat, Today, Week, Goals & tasks and Preferences. Chat works: tell it a goal or task in a sentence and it saves it, then asks for the deadline of any task without one (at most two questions at a time). Pick a numbered answer under the question (or press its number key) or just type. If there is no fixed date, it suggests a target date on a card; Accept saves it, Another time lets you give your own date. Once a task has a deadline, it asks how long the task takes (or offers its own estimate, marked Estimate, for you to accept) and, the first time, when you usually work. Then it proposes a specific time block on a card, such as Tue, Dec 1, 10:00 AM to 12:00 PM: Accept books it if the time is still free (otherwise it says why and proposes the next free slot), Another time offers the next free slot. If the task does not fit before its deadline, the assistant says why (the deadline has passed, or how long the task needs against the longest free time in your working hours) and never moves the deadline: it offers the longest free stretch of at least 30 minutes as a shorter session on a card, and suggests adding working hours or setting a new date yourself. A task without a deadline is never scheduled. Tell it how you like to work, such as "I do interview practice best in the evening, 18:00 to 21:00", and it remembers that; later tasks of that kind are proposed in that window when one is free before the deadline, and otherwise it says the preferred hours could not be met. Mention something like "I slept badly" and it asks whether that is just today or keeps happening, with a concrete suggestion: Just today is noted until the day ends and changes no plan, From now on saves the suggestion as a preference. Preferences you correct or remove on the Preferences page are never used again. Direct editing is built on the server and appears with the Today, Week and Goals pages: moving or removing a time block, or changing a task's title, category, deadline, priority, estimate or goal, is saved at once and shows what changed, with Undo for the latest edit. An edit that would clash (an overlap, a time already past, a block after its deadline) is not saved, and the app says why; moving a block never moves the deadline. The other pages are placeholders until their features are built.
 
 ## Project 3 plan
 
@@ -32,6 +32,56 @@ Project 3 is being built in stages. Homework 4 is the first stage and is complet
 | UI style and design rules | [DESIGN.md](DESIGN.md) |
 | Stack, architecture, conventions and the rule file index for AI agents | [CLAUDE.md](CLAUDE.md) |
 
+## Architecture
+
+```mermaid
+flowchart TB
+  user([User])
+
+  subgraph clients[Clients]
+    web["Web app in the browser<br/>Chat, Today, Week, Goals, Preferences"]
+    mac["Mac companion, Electron<br/>shortcut opens a small window<br/>with the web chat (planned, #39)"]
+  end
+
+  subgraph vercel["Next.js app on Vercel"]
+    proxy["Sign-in check<br/>src/proxy.ts"]
+    pages["Pages and components<br/>src/app, src/components"]
+    actions["Server actions<br/>src/server: chat, editing, preferences<br/>every input checked with zod"]
+    session["getCurrentUser()<br/>repositories bound to the signed-in user"]
+    domain["Domain rules, pure TypeScript<br/>src/domain: capture, clarification,<br/>scheduling, editing, progress,<br/>preferences, reminders"]
+    llm["LanguageModel adapter<br/>src/llm, answers checked with zod"]
+    data["Data layer, Drizzle<br/>src/data/postgres"]
+    authApi["Auth API route<br/>src/app/api/auth"]
+    runner["Reminder and check-in runner<br/>(planned, #23)"]
+  end
+
+  gemini[("Google Gemini API")]
+  neon[("Neon Postgres<br/>app tables")]
+  neonAuth[("Neon Auth<br/>users in the neon_auth schema")]
+
+  user --> web
+  user -.-> mac
+  mac -. loads .-> web
+  web --> proxy --> pages
+  web -- sign in --> authApi --> neonAuth
+  pages --> actions
+  actions --> domain
+  actions --> session --> data --> neon
+  actions --> llm --> gemini
+  runner -.-> domain
+  runner -.-> data
+  runner -. check-ins in chat .-> web
+  neonAuth --- neon
+
+  classDef planned stroke-dasharray: 5 5
+  class mac,runner planned
+```
+
+- A chat message goes from the web app to a server action, which asks Gemini through the adapter to read it, passes what Gemini proposes through the domain rules, and saves the result through the data layer. Gemini only proposes; the rules decide what is saved.
+- The domain rules never call out to the database, the model or the framework, so arrows only point into them.
+- Every read and write goes through `getCurrentUser()`, whose repositories only reach the signed-in user's records.
+- Dashed parts are planned and not deployed yet. Each preview deploy gets its own Neon database branch; production deploys from `main`.
+
 ## Homework 4
 
 Homework 4 builds the scheduling core of the product: **time block recommendation** ([src/domain/scheduling/recommend-time-block.ts](src/domain/scheduling/recommend-time-block.ts)). Given a task with a deadline, the user's availability and existing commitments, it finds the earliest time block that fits, or explains why none does. Every later feature that schedules work relies on it.
@@ -52,7 +102,7 @@ npm run lint
 npm run dev         # http://localhost:3000
 ```
 
-**About the assistant's model.** The assistant uses Google's Gemini API on the free tier, where Google may use what is typed in chat to improve its products. Each request sends only what it needs: the current message, the time zone and the current time, plus the titles of tasks with an open deadline question and of what the message just saved, so the assistant can ask about them.
+**About the assistant's model.** The assistant uses Google's Gemini API on the free tier, where Google may use what is typed in chat to improve its products. Each request sends only what it needs: the current message, the time zone and the current time, plus the titles of tasks with an open deadline question and of what the message just saved, so the assistant can ask about them, and your confirmed preferences, so it can tell which one a new task falls under.
 
 Tests need no database, auth service or model key; model calls use a test double. To run the app against real ones, copy `.env.example` to `.env.local`, set `DATABASE_URL` and `DATABASE_URL_UNPOOLED` to a Neon development branch, set `DATABASE_NEON_AUTH_BASE_URL` to that branch's Auth URL (Neon Console, Auth settings) and `NEON_AUTH_COOKIE_SECRET` to the output of `openssl rand -base64 32`, set `GEMINI_API_KEY` to a key from https://aistudio.google.com/apikey created in a Google Cloud project without billing (free tier), then run `npm run db:migrate`. Every page except `/sign-in` and `/sign-up` asks you to sign in.
 
@@ -66,5 +116,9 @@ git config core.hooksPath .githooks
 ```
 
 If Gitleaks is missing, the hook stops the commit and says how to install it. CI also scans the full history with Gitleaks and runs `npm audit --audit-level=high`.
+
+### Pipeline and deploys
+
+Every pull request runs the checks in CI, waits for its Vercel preview and checks that it loads, and gets one automated C.L.E.A.R. review from Claude Code as a comment. A merge to `main` deploys to production only after every CI job passes; Vercel no longer deploys `main` on its own. The repository needs the secret `VERCEL_TOKEN`, one of the secrets `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`, and the variables `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`; details are under Commands in [CLAUDE.md](CLAUDE.md).
 
 Built with Next.js, TypeScript and Vitest. Stack decisions are recorded in [CLAUDE.md](CLAUDE.md).
