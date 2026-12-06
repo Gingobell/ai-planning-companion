@@ -6,13 +6,18 @@ import type { ApplyResult } from "@/server/preferences/apply";
 
 // Shared controls for the preferences page, using DESIGN.md control sizes (section 6) and tokens only.
 
-const button =
+const buttonBase =
   "inline-flex h-control-sm items-center justify-center rounded-md px-pad-sm text-control leading-none font-semibold shadow-raised active:translate-y-px active:shadow-inset disabled:opacity-60";
+// DESIGN.md section 6: controls set align-self: center, so a button never stretches to the width of an error below.
+const button = `${buttonBase} self-center`;
 
 export const buttonStyles = {
   primary: `${button} bg-accent text-on-accent`,
   neutral: `${button} bg-surface text-ink-2`,
 } as const;
+
+// A form's submit button lines up with the bottom of the fields next to it, not their middle (#79).
+const submitStyle = `${buttonBase} self-end bg-accent text-on-accent`;
 
 export const inputStyle =
   "h-control-sm rounded-md bg-surface-3 px-pad-sm text-control text-ink shadow-inset tabular-nums focus-visible:outline-2";
@@ -92,7 +97,7 @@ export function ActionForm({
     <form onSubmit={submit} aria-label={ariaLabel} noValidate className="flex flex-col gap-s2">
       <div className="flex flex-wrap items-end gap-s2">
         {children}
-        <button type="submit" disabled={pending} className={buttonStyles.primary}>
+        <button type="submit" disabled={pending} className={submitStyle}>
           {pending ? "Saving…" : submitLabel}
         </button>
       </div>
