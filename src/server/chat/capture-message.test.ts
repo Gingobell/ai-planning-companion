@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { ExtractedItem } from "@/domain/capture/plan-capture";
-import type { Preference } from "@/domain/records";
+import type { Preference, Task, TimeBlock } from "@/domain/records";
 import type { DeadlineAnswer } from "@/domain/clarification/deadline-questions";
 import { createPostgresRepositories } from "@/data/postgres/repositories";
 import { createTestDb } from "@/data/postgres/test-db";
@@ -12,6 +12,8 @@ import type { GenerateJsonResult } from "@/llm/language-model";
 import { captureMessage, templateReply, type CaptureMessageInput } from "@/server/chat/capture-message";
 import type { ReplyFacts } from "@/server/chat/reply-schema";
 import { replySystemPrompt } from "@/server/chat/reply-schema";
+import { undoLastEdit } from "@/server/editing/apply";
+import { loadSchedule } from "@/server/schedule/load";
 
 type CaptureChoice = NonNullable<CaptureMessageInput["choice"]>;
 type BlockChoice = NonNullable<CaptureMessageInput["blockChoice"]>;
@@ -1296,5 +1298,181 @@ describe("captureMessage: confirmed preferences guide later plans (#21)", () => 
     expect(await repos.timeBlocks.list()).toEqual([
       expect.objectContaining({ start: "2026-11-24T21:00:00Z", end: "2026-11-24T22:00:00Z" }),
     ]);
+  });
+});
+
+describe("captureMessage: editing the plan through conversation (#17)", () => {
+  const labTask: Task = {
+    id: "lab",
+    userId: ALICE,
+    version: 0,
+    title: "Lab 5 for CS6983",
+    category: "School",
+    deadline: { at: "2026-11-27T07:59:00Z", source: "external" },
+    priority: "medium",
+    status: "not-started",
+    remindersEnabled: true,
+    acceptance: "accepted",
+  };
+  // Wednesday, November 25: 9:00 to 11:00 AM and 1:00 to 3:00 PM in Los Angeles.
+  const morning: TimeBlock = {
+    id: "lab:block-1",
+    userId: ALICE,
+    version: 0,
+    taskId: "lab",
+    start: "2026-11-25T17:00:00Z",
+    end: "2026-11-25T19:00:00Z",
+    status: "accepted",
+  };
+  const afternoon: TimeBlock = {
+    ...morning,
+    id: "lab:block-2",
+    start: "2026-11-25T21:00:00Z",
+    end: "2026-11-25T23:00:00Z",
+  };
+  // Wednesday 6:00 to 8:00 PM in Los Angeles.
+  const EVENING = { start: "2026-11-26T02:00:00Z", end: "2026-11-26T04:00:00Z" };
+
+  const local = (localDate: string, localTime: string) => ({ localDate, localTime });
+  const moveMorningToEvening = (statedByUser = true) => ({
+    action: "move-block",
+    blockIndex: 0,
+    start: local("2026-11-25", "18:00"),
+    end: local("2026-11-25", "20:00"),
+    statedByUser,
+  });
+  const removeAfternoon = { action: "remove-block", blockIndex: 1, statedByUser: true };
+  const changes = (...planChanges: object[]): GenerateJsonResult => ({ kind: "ok", value: { items: [], planChanges } });
+
+  type ChangeChoice = NonNullable<CaptureMessageInput["changeChoice"]>;
+  function sendChange(messageId: string, text: string, results: GenerateJsonResult[], changeChoice?: ChangeChoice) {
+    const fake = createFakeLanguageModel(...results);
+    const result = captureMessage({
+      repos,
+      model: fake.model,
+      userId: ALICE,
+      messageId,
+      text,
+      now: NOW,
+      timeZone: TZ,
+      ...(changeChoice === undefined ? {} : { changeChoice }),
+    });
+    return { result, requests: fake.requests };
+  }
+
+  const replyOf = (result: Awaited<ReturnType<typeof captureMessage>>) =>
+    result.kind === "captured" ? result.reply : "";
+  // A function, since repos is set in beforeAll.
+  const editContext = () => ({ repos, userId: ALICE, now: NOW, newId: () => "undo-check" });
+
+  beforeEach(async () => {
+    await repos.tasks.save(labTask);
+    await repos.timeBlocks.save(morning);
+    await repos.timeBlocks.save(afternoon);
+  });
+
+  it("lists the user's upcoming blocks and open tasks for the model, by number", async () => {
+    const { result, requests } = sendChange("msg-1", "Move the morning lab session to 6 pm.", [changes(), NO_PHRASING]);
+    await result;
+    expect(requests[0]?.prompt).toContain('0. "Lab 5 for CS6983", 2026-11-25 (Wed) 09:00 to 11:00');
+    expect(requests[0]?.prompt).toContain('1. "Lab 5 for CS6983", 2026-11-25 (Wed) 13:00 to 15:00');
+    expect(requests[0]?.prompt).toContain('0. "Lab 5 for CS6983", due 2026-11-26 23:59');
+  });
+
+  it("C1: applies one stated change at once, says what changed, and can be undone", async () => {
+    const { result } = sendChange("msg-1", "Move the morning lab session to 6 pm.", [
+      changes(moveMorningToEvening()),
+      NO_PHRASING,
+    ]);
+    const reply = replyOf(await result);
+
+    expect(await repos.timeBlocks.get(morning.id)).toMatchObject(EVENING);
+    expect(await repos.planEdits.get("msg-1:edit")).toMatchObject({ status: "applied" });
+    expect(reply).toContain('Moved "Lab 5 for CS6983" from Wed, Nov 25, 9:00');
+    expect(reply).toContain("6:00");
+    expect(reply).not.toContain("I did not find a goal or task");
+
+    expect(await undoLastEdit(editContext())).toMatchObject({ status: "saved" });
+    expect(await repos.timeBlocks.get(morning.id)).toMatchObject({ start: morning.start, end: morning.end });
+  });
+
+  it("C1: applies one stated task edit at once", async () => {
+    const { result } = sendChange("msg-1", "Lab 5 is now due Friday night.", [
+      changes({ action: "edit-task", taskIndex: 0, deadline: local("2026-11-27", "23:59"), statedByUser: true }),
+      NO_PHRASING,
+    ]);
+    const reply = replyOf(await result);
+    expect(await repos.tasks.get(labTask.id)).toMatchObject({ deadline: { at: "2026-11-28T07:59:00Z" } });
+    expect(reply).toContain('"Lab 5 for CS6983"');
+    expect(await repos.planEdits.get("msg-1:edit")).toMatchObject({ status: "applied" });
+  });
+
+  it("C2: lists changes to several blocks and saves them only after the user confirms", async () => {
+    const proposed = sendChange("msg-1", "Move the morning session to 6 pm and drop the afternoon one.", [
+      changes(moveMorningToEvening(), removeAfternoon),
+      NO_PHRASING,
+    ]);
+    expect(replyOf(await proposed.result)).toContain("once you confirm");
+    expect(await repos.timeBlocks.get(morning.id)).toMatchObject({ start: morning.start });
+    expect(await repos.timeBlocks.get(afternoon.id)).toBeDefined();
+    expect(await repos.planEdits.get("msg-1:proposal")).toMatchObject({ status: "proposed" });
+
+    const confirmed = sendChange("msg-2", "Apply changes", [NO_PHRASING], {
+      proposalId: "msg-1:proposal",
+      reply: "confirm",
+    });
+    expect(replyOf(await confirmed.result)).toContain('Moved "Lab 5 for CS6983"');
+    expect(confirmed.requests).toHaveLength(1);
+    expect(await repos.timeBlocks.get(morning.id)).toMatchObject(EVENING);
+    expect(await repos.timeBlocks.get(afternoon.id)).toBeUndefined();
+    expect(await repos.planEdits.get("msg-2:edit")).toMatchObject({ status: "applied" });
+    expect(await repos.planEdits.get("msg-1:proposal")).toBeUndefined();
+
+    const again = sendChange("msg-3", "Apply changes", [NO_PHRASING], {
+      proposalId: "msg-1:proposal",
+      reply: "confirm",
+    });
+    expect(await again.result).toEqual({ kind: "question-closed" });
+  });
+
+  it("C2: a change whose new time the assistant chose waits for confirmation", async () => {
+    const { result } = sendChange("msg-1", "Move the morning session to sometime this evening.", [
+      changes(moveMorningToEvening(false)),
+      NO_PHRASING,
+    ]);
+    await result;
+    expect(await repos.timeBlocks.get(morning.id)).toMatchObject({ start: morning.start });
+    expect(await repos.planEdits.get("msg-1:proposal")).toMatchObject({ status: "proposed" });
+  });
+
+  it("C2: Keep as is drops the list and changes nothing", async () => {
+    await sendChange("msg-1", "Move both sessions.", [changes(moveMorningToEvening(), removeAfternoon), NO_PHRASING])
+      .result;
+    const declined = sendChange("msg-2", "Keep as is", [NO_PHRASING], {
+      proposalId: "msg-1:proposal",
+      reply: "decline",
+    });
+    expect(replyOf(await declined.result)).toContain("kept your plan as it is");
+    expect(await repos.planEdits.list()).toEqual([]);
+    expect(await repos.timeBlocks.get(morning.id)).toMatchObject({ start: morning.start });
+    expect(await repos.timeBlocks.get(afternoon.id)).toBeDefined();
+  });
+
+  it("explains a change with a conflict and saves nothing", async () => {
+    const { result } = sendChange("msg-1", "Move the morning session to 1 pm.", [
+      changes({ ...moveMorningToEvening(), start: local("2026-11-25", "13:00"), end: local("2026-11-25", "15:00") }),
+      NO_PHRASING,
+    ]);
+    expect(replyOf(await result)).toContain('That time overlaps "Lab 5 for CS6983"');
+    expect(await repos.timeBlocks.get(morning.id)).toMatchObject({ start: morning.start });
+    expect(await repos.planEdits.list()).toEqual([]);
+  });
+
+  it("C3: a change made in chat is what the today and week views read", async () => {
+    await sendChange("msg-1", "Move the morning lab session to 6 pm.", [changes(moveMorningToEvening()), NO_PHRASING])
+      .result;
+    const wednesday = { start: "2026-11-25T08:00:00Z", end: "2026-11-26T08:00:00Z" };
+    const items = await loadSchedule(repos, wednesday);
+    expect(items.find((item) => item.id === morning.id)).toMatchObject(EVENING);
   });
 });

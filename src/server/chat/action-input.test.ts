@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { parseBlockAnswer, parseMessage, parseQuestionAnswer } from "@/server/chat/action-input";
+import {
+  parseBlockAnswer,
+  parseMessage,
+  parsePlanChangesAnswer,
+  parseQuestionAnswer,
+} from "@/server/chat/action-input";
 
 const MESSAGE_ID = "0b6f3c8e-2f4a-4c1d-9e7b-5a6d8c9e0f12";
 const SOMETHING_WRONG = { kind: "invalid", error: "Something went wrong. Please try again." };
@@ -82,5 +87,30 @@ describe("parseBlockAnswer: Accept or Another time on a proposed block", () => {
     expect(parseBlockAnswer({ ...press, start: "tomorrow", reply: "accept" })).toEqual(SOMETHING_WRONG);
     expect(parseBlockAnswer({ ...press, blockId: "x".repeat(201), reply: "accept" })).toEqual(SOMETHING_WRONG);
     expect(parseBlockAnswer({ ...press, reply: "book" })).toEqual(SOMETHING_WRONG);
+  });
+});
+
+describe("parsePlanChangesAnswer: Apply changes or Keep as is on a listed plan change (#17)", () => {
+  const input = { label: "Apply changes", messageId: MESSAGE_ID, proposalId: "msg-1:proposal", reply: "confirm" };
+
+  it("accepts confirm and decline with the label as the message text", () => {
+    expect(parsePlanChangesAnswer(input)).toEqual({
+      kind: "ok",
+      value: { text: "Apply changes", messageId: MESSAGE_ID, proposalId: "msg-1:proposal", reply: "confirm" },
+    });
+    expect(parsePlanChangesAnswer({ ...input, label: "Keep as is", reply: "decline" })).toMatchObject({
+      kind: "ok",
+      value: { reply: "decline" },
+    });
+  });
+
+  it("refuses a proposal id that is not a string, an empty label and any other reply", () => {
+    expect(parsePlanChangesAnswer({ ...input, proposalId: 7 })).toEqual(SOMETHING_WRONG);
+    expect(parsePlanChangesAnswer({ ...input, reply: "apply-some" })).toEqual(SOMETHING_WRONG);
+    expect(parsePlanChangesAnswer({ ...input, messageId: "not-a-uuid" })).toEqual(SOMETHING_WRONG);
+    expect(parsePlanChangesAnswer({ ...input, label: " " })).toEqual({
+      kind: "invalid",
+      error: "Type a message first.",
+    });
   });
 });

@@ -2,7 +2,15 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { FixedCommitment, Goal, Task, TimeBlock, User } from "@/domain/records";
 import { createMemoryStore } from "@/data/memory/repositories";
 import { scopeToUser, type ScopedRepositories } from "@/data/scoped-repositories";
-import { editBlockTime, editTaskDetails, undoLastEdit, type EditContext } from "@/server/editing/apply";
+import {
+  confirmProposal,
+  declineProposal,
+  editBlockTime,
+  editTaskDetails,
+  proposeChanges,
+  undoLastEdit,
+  type EditContext,
+} from "@/server/editing/apply";
 
 const USER = "user-1";
 // 08:00 on Friday, December 4, 2026 in Los Angeles.
@@ -242,5 +250,82 @@ describe("undoLastEdit", () => {
       error: "This can't be undone because it was changed again afterwards.",
     });
     expect(await repos.tasks.get(task.id)).toMatchObject({ title: "Lab 5 report", status: "in-progress" });
+  });
+});
+
+describe("chat changes that wait for confirmation (#17)", () => {
+  // Friday 1:00 to 3:00 PM in Los Angeles.
+  const second: TimeBlock = {
+    ...block,
+    id: "task-1:block-2",
+    start: "2026-12-04T21:00:00Z",
+    end: "2026-12-04T23:00:00Z",
+  };
+
+  async function stored(id: string): Promise<TimeBlock> {
+    const record = await repos.timeBlocks.get(id);
+    if (record === undefined) throw new Error(`missing block ${id}`);
+    return record;
+  }
+
+  async function proposeMoveAndRemove() {
+    await repos.timeBlocks.save(second);
+    const first = await stored(block.id);
+    const other = await stored(second.id);
+    return proposeChanges(context, [
+      {
+        target: "time-block",
+        before: first,
+        after: { ...first, start: saturdayMorning.start, end: saturdayMorning.end },
+      },
+      { target: "time-block", before: other },
+    ]);
+  }
+
+  it("saves a proposed list without changing the plan", async () => {
+    expect(await proposeMoveAndRemove()).toEqual({ status: "saved", changes: [] });
+    expect(await stored(block.id)).toMatchObject({ start: block.start, end: block.end });
+    expect(await stored(second.id)).toMatchObject({ start: second.start });
+    expect(await repos.planEdits.get("edit-1")).toMatchObject({ status: "proposed" });
+  });
+
+  it("applies every listed change on confirm, and undoes them as one edit", async () => {
+    await proposeMoveAndRemove();
+    const confirmed = await confirmProposal(context, "edit-1");
+    expect(confirmed.status === "saved" && confirmed.changes).toHaveLength(2);
+    expect(await stored(block.id)).toMatchObject({ start: saturdayMorning.start, end: saturdayMorning.end });
+    expect(await repos.timeBlocks.get(second.id)).toBeUndefined();
+    expect((await repos.planEdits.list()).map((edit) => [edit.id, edit.status])).toEqual([["edit-2", "applied"]]);
+
+    expect(await undoLastEdit(context)).toMatchObject({ status: "saved" });
+    expect(await stored(block.id)).toMatchObject({ start: block.start, end: block.end });
+    expect(await stored(second.id)).toMatchObject({ start: second.start, end: second.end });
+  });
+
+  it("refuses to confirm when a record changed since the list was made, and saves nothing", async () => {
+    await proposeMoveAndRemove();
+    const changed = await stored(block.id);
+    await repos.timeBlocks.save({ ...changed, end: "2026-12-04T18:00:00Z" });
+    const result = await confirmProposal(context, "edit-1");
+    expect(result).toMatchObject({ status: "error" });
+    expect(await stored(block.id)).toMatchObject({ start: block.start, end: "2026-12-04T18:00:00Z" });
+    expect(await repos.timeBlocks.get(second.id)).toBeDefined();
+    expect(await repos.planEdits.get("edit-1")).toBeUndefined();
+  });
+
+  it("drops the list on decline and changes nothing", async () => {
+    await proposeMoveAndRemove();
+    expect(await declineProposal(context, "edit-1")).toBe(true);
+    expect(await repos.planEdits.list()).toEqual([]);
+    expect(await stored(block.id)).toMatchObject({ start: block.start, end: block.end });
+    expect(await confirmProposal(context, "edit-1")).toMatchObject({ status: "error" });
+  });
+
+  it("never undoes a proposed list, only the latest applied edit", async () => {
+    await editBlockTime(context, { blockId: block.id, version: 1, change: saturdayMorning });
+    const moved = await stored(block.id);
+    await proposeChanges(context, [{ target: "time-block", before: moved }]);
+    expect(await undoLastEdit(context)).toMatchObject({ status: "saved" });
+    expect(await stored(block.id)).toMatchObject({ start: block.start, end: block.end });
   });
 });
