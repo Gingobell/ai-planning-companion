@@ -5,12 +5,14 @@ import { answerBlock, answerQuestion, sendMessage, type SendMessageResult } from
 
 export interface AskedQuestion {
   id: string;
-  topic: "deadline" | "effort" | "availability";
+  topic: "deadline" | "effort" | "availability" | "condition";
   taskTitle: string;
   // A suggestion waiting for Accept, as the user reads it: a target date or an effort estimate.
   proposed?: string;
   // Likely answers the assistant offered (working hours).
   options?: string[];
+  // Condition questions: the preference to plan by from now on, such as "Focused work in the afternoon, 13:00 to 17:00".
+  proposal?: string;
 }
 
 // A time block the assistant proposed; `start` identifies the slot the user is deciding on.
@@ -19,6 +21,8 @@ export interface ProposedBlock {
   start: string;
   taskTitle: string;
   when: string;
+  // Set when the whole task does not fit before its deadline, such as "1 hour of 2 hours".
+  shorterSession?: string;
 }
 
 const focusComposer = () => document.getElementById("composer")?.focus();
@@ -81,7 +85,10 @@ export function QuestionAnswers({ questions, blocks = [] }: { questions: AskedQu
     ...blocks.map((block): Decision => ({
       key: block.id,
       label: "Suggestion",
-      heading: `Time block for “${block.taskTitle}”`,
+      heading:
+        block.shorterSession === undefined
+          ? `Time block for “${block.taskTitle}”`
+          : `Shorter session for “${block.taskTitle}”, ${block.shorterSession}`,
       value: block.when,
       accept: (messageId) =>
         answerBlock({
@@ -126,6 +133,33 @@ export function QuestionAnswers({ questions, blocks = [] }: { questions: AskedQu
             label: option,
             pick: say(`${question.id}:${option}`, option),
           }));
+        // Exact answers, so the model is not asked to read them; nothing changes until one is picked (PRD US-05).
+        case "condition":
+          return [
+            {
+              label: "Just today",
+              pick: () =>
+                run(`${question.id}:temporary`, (messageId) =>
+                  answerQuestion({ label: "Just today", messageId, questionId: question.id, reply: "temporary" }),
+                ),
+            },
+            ...(question.proposal === undefined
+              ? []
+              : [
+                  {
+                    label: `From now on: ${question.proposal}`,
+                    pick: () =>
+                      run(`${question.id}:recurring`, (messageId) =>
+                        answerQuestion({
+                          label: `From now on: ${question.proposal}`,
+                          messageId,
+                          questionId: question.id,
+                          reply: "recurring",
+                        }),
+                      ),
+                  },
+                ]),
+          ];
       }
     }),
     ...(openEnded.length === 0 ? [] : [{ label: "Type my own answer", pick: focusComposer }]),

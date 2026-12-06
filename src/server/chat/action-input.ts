@@ -1,5 +1,5 @@
-import { Temporal } from "temporal-polyfill";
 import { z } from "zod";
+import { instant, recordId } from "@/server/input-schemas";
 
 // Server actions are public endpoints: anyone signed in can call them with any arguments, not only through the
 // chat page. Every argument is checked here before it reaches captureMessage (security review of #72).
@@ -13,7 +13,7 @@ export interface MessageInput {
 
 export interface QuestionAnswerInput extends MessageInput {
   questionId: string;
-  reply: "agrees" | "declines";
+  reply: "agrees" | "declines" | "temporary" | "recurring";
 }
 
 export interface BlockAnswerInput extends MessageInput {
@@ -23,28 +23,16 @@ export interface BlockAnswerInput extends MessageInput {
 }
 
 export const MAX_MESSAGE_LENGTH = 2000;
-const MAX_ID_LENGTH = 200;
 const SOMETHING_WRONG = "Something went wrong. Please try again.";
 
-const isInstant = (value: string) => {
-  try {
-    Temporal.Instant.from(value);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
 const messageId = z.uuid();
-const recordId = z.string().min(1).max(MAX_ID_LENGTH);
-const instant = z.string().max(64).refine(isInstant);
 
 const messageSchema = z.object({ text: z.string(), messageId });
 const questionAnswerSchema = z.object({
   label: z.string(),
   messageId,
   questionId: recordId,
-  reply: z.enum(["agrees", "declines"]),
+  reply: z.enum(["agrees", "declines", "temporary", "recurring"]),
 });
 const blockAnswerSchema = z.object({
   label: z.string(),

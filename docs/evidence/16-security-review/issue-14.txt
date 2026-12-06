@@ -1,0 +1,44 @@
+Fourth real run of the security-reviewer sub-agent (#41, course security gate 3)
+
+Date: 2026-12-04
+Target: branch claude/explain-conflicts-8cfa22 (issue #14, explain conflicts when work does not fit before a
+deadline), before its pull request, against origin/main at 54f93fe, branch head 3701cab
+How: the security-reviewer sub-agent from .claude/agents/, read-only, with git diff and file reads (8 tool uses,
+about 1 minute). npm audit was not run because package.json and the lockfile did not change. The report below is
+condensed from its output; the verdict and the checked areas are unchanged.
+
+== Report ==
+
+Verdict: no findings.
+
+Checked:
+- A01 access control (DoD 6): no new server action, route handler, record or migration. captureMessage still
+  reads and writes only through the repos that getCurrentUser() scopes to the session's user
+  (src/server/chat/actions.ts). The shorter-session block is built with user.id and the fixed id
+  blockId(task.id); no id comes from the request. chat-thread.tsx reads tasks from the scoped repos.
+- A03 injection and model output (DoD 7): noFit, shorterSession and preferenceNotMet are computed on the server
+  from saved records and domain rules, not from the model. The model's wording still passes replySchema (zod)
+  and falls back to templateReply. A shorter session is only "proposed"; Accept still goes through
+  checkProposedBlock. The prompt adds no authority: it forbids suggesting or setting a deadline. Task titles are
+  rendered as React text; there is no dangerouslySetInnerHTML.
+- What the model receives: the new facts are the task title (already sent), the deadline as text, the time
+  needed, the longest free time and a preferred-hours string. No user id, email or other user's data.
+- A04 insecure design: the deadline is never changed or invented; alternatives are offered, not applied; ids are
+  deterministic, so a retry saves no second block.
+- A09 logging and errors (DoD 10): no new console output and no new user-facing error message.
+- A02 and A06 (DoD 8, 9): no secrets in the diff or evidence, no new environment variable, no dependency change.
+- A05 and A08: no change to .claude/, .github/, .mcp.json or drizzle/.
+- Denial of service: longestFree (recommend-time-block.ts) walks the same windows array firstFit already walks
+  when nothing fits, adding one filter and sort per window, so the cost stays the same order.
+
+Noted, outside this PR: the model's deadline date is checked only against ^\d{4}-\d{2}-\d{2}$
+(capture-schema.ts), with no upper bound. A date in year 9999 makes availableWindows walk about 2.9 million days
+for that user's own request, cut off by the serverless timeout. This predates the branch; it could be hardened
+in its own issue by limiting deadlines to a few years ahead.
+
+Not checked: Vercel environment and deployment settings. preferredWindows is not passed by chat yet (#21); when
+it is, only confirmed preferences may be passed (PRD US-05), and that change needs its own review.
+
+== Outcome ==
+
+No fixes needed. The pre-existing deadline range note is listed in the pull request as a follow-up.

@@ -5,6 +5,7 @@ import type {
   Goal,
   Message,
   OpenQuestion,
+  PlanEdit,
   Preference,
   ProgressReport,
   Reminder,
@@ -70,6 +71,7 @@ export const taskMapper = {
     parentTaskId: task.parentTaskId ?? null,
     estimatedMinutes: task.estimatedMinutes ?? null,
     estimateSource: task.estimateSource ?? null,
+    preferenceScope: task.preferenceScope ?? null,
   }),
   fromRow: ({ deadlineAt, deadlineSource, ...row }: Row<typeof schema.tasks>): Task =>
     compact({
@@ -79,6 +81,7 @@ export const taskMapper = {
       deadline: deadlineFromRow(deadlineAt, deadlineSource),
       estimatedMinutes: optional(row.estimatedMinutes),
       estimateSource: optional(row.estimateSource),
+      preferenceScope: optional(row.preferenceScope),
     }),
 };
 
@@ -146,6 +149,9 @@ export const openQuestionMapper = {
     proposedMinutes: question.proposedMinutes ?? null,
     answerOptions: question.answerOptions ?? null,
     askedIn: question.askedIn ?? null,
+    condition: question.condition ?? null,
+    conditionEndsAt: question.conditionEndsAt ?? null,
+    proposedPreference: question.proposedPreference ?? null,
   }),
   fromRow: (row: Row<typeof schema.openQuestions>): OpenQuestion =>
     compact({
@@ -155,6 +161,9 @@ export const openQuestionMapper = {
       proposedMinutes: optional(row.proposedMinutes),
       answerOptions: optional(row.answerOptions),
       askedIn: optional(row.askedIn),
+      condition: optional(row.condition),
+      conditionEndsAt: optionalInstant(row.conditionEndsAt),
+      proposedPreference: optional(row.proposedPreference),
     }),
 };
 
@@ -164,4 +173,10 @@ export const progressReportMapper = {
     ...row,
     reportedAt: instant(row.reportedAt),
   }),
+};
+
+// Changes are whole records stored as jsonb, so they come back as they were saved.
+export const planEditMapper = {
+  toRow: (edit: PlanEdit) => edit,
+  fromRow: (row: Row<typeof schema.planEdits>): PlanEdit => ({ ...row, madeAt: instant(row.madeAt) }),
 };

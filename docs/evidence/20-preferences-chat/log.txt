@@ -1,0 +1,312 @@
+Issues #20 and #21, learn preferences in chat and use them in later plans. Plan: docs/plans/preferences-in-chat.md
+
+=== Cycle 1 L1 red (condition answers go through the preference rules) ===
+Time: 2026-12-04 14:07 PST
+Base commit: 33a5082
+$ npx vitest run
+       |         ^
+     62| }
+     63|
+ ❯ src/domain/clarification/condition-question.test.ts:129:21
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/9]⎯
+ FAIL  src/domain/clarification/condition-question.test.ts > applyConditionAnswers > never brings back a removed preference
+ FAIL  src/domain/clarification/condition-question.test.ts > applyConditionAnswers > never brings back a corrected preference
+Error: not implemented
+ ❯ applyConditionAnswers src/domain/clarification/condition-question.ts:61:9
+     59|   void answers;
+     60|   void context;
+     61|   throw new Error("not implemented");
+       |         ^
+     62| }
+     63|
+ ❯ src/domain/clarification/condition-question.test.ts:146:21
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/9]⎯
+ FAIL  src/domain/clarification/condition-question.test.ts > applyConditionAnswers > changes nothing without an answer, for another topic, an answered question or a repeated answer
+Error: not implemented
+ ❯ applyConditionAnswers src/domain/clarification/condition-question.ts:61:9
+     59|   void answers;
+     60|   void context;
+     61|   throw new Error("not implemented");
+       |         ^
+     62| }
+     63|
+ ❯ src/domain/clarification/condition-question.test.ts:157:18
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/9]⎯
+ Test Files  1 failed | 35 passed (36)
+      Tests  9 failed | 428 passed (437)
+exit code: 1
+
+=== Cycle 1 L1 green ===
+Time: 2026-12-04 14:07 PST
+Base commit: 54818ba
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  36 passed (36)
+      Tests  437 passed (437)
+exit code: 0
+
+=== Cycle 2 L2 red (a condition is asked about, a stated preference is saved) ===
+Time: 2026-12-04 14:08 PST
+Base commit: e5c72ef
+$ npx vitest run
+- [
+-   "msg-1:preference:0",
+- ]
++ []
+ ❯ src/server/chat/capture-message.test.ts:918:63
+    916|     ]).result;
+    917|
+    918|     expect((await repos.preferences.list()).map((p) => p.id)).toEqual(…
+       |                                                               ^
+    919|   });
+    920|
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+ FAIL  src/server/chat/capture-message.test.ts > captureMessage: learning preferences in chat (#20) > L2: condition questions count toward the two questions per reply
+AssertionError: expected [ 'msg-1:task:0:deadline' ] to deeply equal [ 'msg-1:task:0:deadline', …(1) ]
+- Expected
++ Received
+  [
+    "msg-1:task:0:deadline",
+-   "msg-1:condition:0",
+  ]
+ ❯ src/server/chat/capture-message.test.ts:935:72
+    933|     await run();
+    934|
+    935|     expect((await repos.openQuestions.list()).map((q) => q.id).sort())…
+       |                                                                        ^
+    936|   });
+    937| });
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+ Test Files  1 failed | 35 passed (36)
+      Tests  4 failed | 437 passed (441)
+exit code: 1
+
+Note for cycle 2 green: the question-limit test compared sorted ids with an unsorted expectation ("msg-1:condition:0" sorts before "msg-1:task:0:deadline"). The red failure was on the missing behavior (only the deadline question existed); in green the expectation was put in sorted order, with the same two ids.
+
+=== Cycle 2 L2 green ===
+Time: 2026-12-04 14:10 PST
+Base commit: cfd64ad
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  36 passed (36)
+      Tests  441 passed (441)
+exit code: 0
+
+=== Cycle 3 L3 red (buttons and typed answers to a condition question) ===
+Time: 2026-12-04 14:11 PST
+Base commit: 15d96d8
+$ npx vitest run
+ FAIL  src/server/chat/capture-message.test.ts > captureMessage: answering a condition question (#20) > L3: a typed temporary answer keeps the period the user named
+AssertionError: expected [] to deeply equal [ '2026-11-27T08:00:00Z' ]
+- Expected
++ Received
+- [
+-   "2026-11-27T08:00:00Z",
+- ]
++ []
+ ❯ src/server/chat/capture-message.test.ts:1033:73
+    1031|
+    1032|     // Thursday, Nov 26 ends at Friday 00:00 in Los Angeles.
+    1033|     expect((await repos.temporaryContexts.list()).map((c) => c.endsAt)…
+       |                                                                         ^
+    1034|   });
+    1035|
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+ FAIL  src/server/chat/capture-message.test.ts > captureMessage: answering a condition question (#20) > L3: never brings back a preference the user removed, and says so
+AssertionError: expected 'open' to be 'answered' // Object.is equality
+Expected: "answered"
+Received: "open"
+ ❯ src/server/chat/capture-message.test.ts:1052:30
+    1050|
+    1051|     expect((await repos.preferences.list()).map((p) => [p.id, p.status…
+    1052|     expect(await answered()).toBe("answered");
+       |                              ^
+    1053|     expect(replyFacts(requests).preferencesNotSaved).toEqual(["Focused…
+    1054|     expect(outcome.kind === "captured" && outcome.reply).toBe(
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+ Test Files  1 failed | 35 passed (36)
+      Tests  5 failed | 441 passed (446)
+exit code: 1
+
+=== Cycle 3 L3 green ===
+Time: 2026-12-04 14:13 PST
+Base commit: 1e3ca58
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  36 passed (36)
+      Tests  446 passed (446)
+exit code: 0
+
+Note for cycle 4 red: the guard case "ignores an index outside the listed preferences, or a link when no preferences were listed" passes during red (it checks that nothing is set); the other six cases fail on the missing behavior.
+
+=== Cycle 4 U1 red (a linked confirmed preference places the task in its window) ===
+Time: 2026-12-04 14:14 PST
+Base commit: c31df58
+$ npx vitest run
+    1103|       "Confirmed preferences:\n0. Interview practice in the evening (a…
+    1104|     );
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+ FAIL  src/server/chat/capture-message.test.ts > captureMessage: confirmed preferences guide later plans (#21) > U1: a confirmed 'all' preference applies to a task the model linked to none
+AssertionError: expected [ { id: 'msg-1:task:0:block', …(6) } ] to deeply equal [ ObjectContaining{…} ]
+- Expected
++ Received
+  [
+    {
+-     "end": "2026-11-24T22:00:00Z",
+-     "start": "2026-11-24T21:00:00Z",
++     "end": "2026-11-24T19:00:00Z",
++     "id": "msg-1:task:0:block",
++     "start": "2026-11-24T18:00:00Z",
++     "status": "proposed",
++     "taskId": "msg-1:task:0",
++     "userId": "user-alice",
++     "version": 1,
+    },
+  ]
+ ❯ src/server/chat/capture-message.test.ts:1121:43
+    1119|
+    1120|     // Tuesday 13:00 to 14:00 in Los Angeles.
+    1121|     expect(await repos.timeBlocks.list()).toEqual([
+       |                                           ^
+    1122|       expect.objectContaining({ start: "2026-11-24T21:00:00Z", end: "2…
+    1123|     ]);
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+ Test Files  3 failed | 34 passed (37)
+      Tests  6 failed | 447 passed (453)
+exit code: 1
+
+=== Cycle 4 U1 green ===
+Time: 2026-12-04 14:15 PST
+Base commit: 33a6a75
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  37 passed (37)
+      Tests  453 passed (453)
+exit code: 0
+
+Note for cycle 5 U2: passed on its first run, not a red step. The unmet-preference explanation was built in #14 (#85), and cycle 4 green started passing preferred windows from chat, so this test only confirms the two work together. Committed as test: without (red); no green commit.
+
+=== Cycle 5 U2 test (passed on its first run) ===
+Time: 2026-12-04 14:15 PST
+Base commit: 2dbeb49
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  37 passed (37)
+      Tests  454 passed (454)
+exit code: 0
+
+Note for cycle 6 U3: passed on its first run, not a red step. preferredWindowsFor (cycle 4 green) calls preferredWindowFor, which keeps confirmed preferences only, and chat reads saved preferences at each scheduling step, never messages. These tests pin that down for removed, corrected and tentative preferences, an older message, and Another time.
+
+=== Cycle 6 U3 test (passed on its first run) ===
+Time: 2026-12-04 14:16 PST
+Base commit: beb4de7
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  37 passed (37)
+      Tests  460 passed (460)
+exit code: 0
+
+Note for cycle 7 U4: passed on its first run, not a red step, as the plan expected: recommendTimeBlock already keeps a preferred window behind fixed commitments and the deadline (#36 AC5, #14 E4). These tests check it through chat.
+
+Refactor skipped for cycles 1 to 7: no duplication worth removing; the new helpers (describePreference, describeDate, endOfLocalDate) each have one home.
+
+=== Cycle 7 U4 test (passed on its first run) ===
+Time: 2026-12-04 14:16 PST
+Base commit: 0a88646
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  37 passed (37)
+      Tests  462 passed (462)
+exit code: 0
+
+=== Condition buttons red (the question button accepts temporary and recurring) ===
+Time: 2026-12-04 14:17 PST
+Base commit: 5643b9a
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ ❯ src/server/chat/action-input.test.ts (9 tests | 1 failed) 10ms
+     × accepts temporary and recurring for a condition question 3ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  src/server/chat/action-input.test.ts > parseQuestionAnswer: a button under an open question > accepts temporary and recurring for a condition question
+AssertionError: expected { kind: 'invalid', …(1) } to deeply equal { kind: 'ok', value: { …(4) } }
+- Expected
++ Received
+  {
+-   "kind": "ok",
+-   "value": {
+-     "messageId": "0b6f3c8e-2f4a-4c1d-9e7b-5a6d8c9e0f12",
+-     "questionId": "msg-1:condition:0",
+-     "reply": "temporary",
+-     "text": "Just today",
+-   },
++   "error": "Something went wrong. Please try again.",
++   "kind": "invalid",
+  }
+ ❯ src/server/chat/action-input.test.ts:49:71
+     47|   it("accepts temporary and recurring for a condition question", () =>…
+     48|     const condition = { label: "Just today", messageId: MESSAGE_ID, qu…
+     49|     expect(parseQuestionAnswer({ ...condition, reply: "temporary" })).…
+       |                                                                       ^
+     50|       kind: "ok",
+     51|       value: { text: "Just today", messageId: MESSAGE_ID, questionId: …
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+ Test Files  1 failed | 36 passed (37)
+      Tests  1 failed | 462 passed (463)
+exit code: 1
+
+=== Condition buttons green ===
+Time: 2026-12-04 14:17 PST
+Base commit: ea16237
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  37 passed (37)
+      Tests  463 passed (463)
+exit code: 0
+
+Security review fix (security-reviewer finding, medium, A03/A04): a preferred window the model returns is checked only for HH:MM format, so 24:00 or 12:60 could be saved as confirmed and then make Temporal.PlainTime.from throw on every later scheduling step. Guard case "keeps a preference without a window" passes during red; the other ten fail on the missing check.
+
+=== Review fix red (impossible preference times are dropped, long text refused) ===
+Time: 2026-12-04 14:21 PST
+Base commit: cc2904d
+$ npx vitest run
++ ]
+ ❯ src/server/chat/capture-message.test.ts:931:44
+    929|
+    930|     expect(result.kind).toBe("captured");
+    931|     expect(await repos.preferences.list()).toEqual([]);
+       |                                            ^
+    932|     expect((await repos.tasks.list()).map((t) => t.title)).toEqual(["F…
+    933|   });
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/10]⎯
+ FAIL  src/server/chat/capture-message.test.ts > captureMessage: learning preferences in chat (#20) > L2: a preference longer than the preferences page allows is refused as invalid model output
+AssertionError: expected { kind: 'captured', goals: [], …(2) } to deeply equal { kind: 'model-invalid-output' }
+- Expected
++ Received
+  {
+-   "kind": "model-invalid-output",
++   "goals": [],
++   "kind": "captured",
++   "reply": "I will remember: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx, 18:00 to 21:00.",
++   "tasks": [],
+  }
+ ❯ src/server/chat/capture-message.test.ts:941:25
+    939|       NO_PHRASING,
+    940|     );
+    941|     expect(await run()).toEqual({ kind: "model-invalid-output" });
+       |                         ^
+    942|     expect(await repos.preferences.list()).toEqual([]);
+    943|   });
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/10]⎯
+ Test Files  3 failed | 35 passed (38)
+      Tests  10 failed | 464 passed (474)
+exit code: 1
+
+=== Review fix green ===
+Time: 2026-12-04 14:22 PST
+Base commit: cb436b6
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  38 passed (38)
+      Tests  474 passed (474)
+exit code: 0
+

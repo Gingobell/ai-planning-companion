@@ -1,0 +1,317 @@
+=== Cycle 1 E3/E4 editBlock red (the unchanged case passes on the stub, noted as a guard) ===
+Time: 2026-12-03 23:32 PST
+Base commit: e4b170e
+$ npx vitest run
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/9]⎯
+ FAIL  src/domain/editing/edit-block.test.ts > editBlock: moving or removing one time block > refuses an overlap with a fixed commitment and names it
+AssertionError: expected { kind: 'unchanged' } to deeply equal { Object (kind, conflict) }
+- Expected
++ Received
+  {
+-   "conflict": {
+-     "other": {
+-       "end": "2026-12-05T23:00:00Z",
+-       "id": "lecture",
+-       "start": "2026-12-05T21:00:00Z",
+-       "title": "CS6983 lecture",
+-       "userId": "user-1",
+-       "version": 1,
+-     },
+-     "reason": "overlaps-commitment",
+-   },
+-   "kind": "conflict",
++   "kind": "unchanged",
+  }
+ ❯ src/domain/editing/edit-block.test.ts:117:77
+    115|
+    116|   it("refuses an overlap with a fixed commitment and names it", () => {
+    117|     expect(editBlock(move("2026-12-05T20:00:00Z", "2026-12-05T21:30:00…
+       |                                                                             ^
+    118|       kind: "conflict",
+    119|       conflict: { reason: "overlaps-commitment", other: lecture },
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/9]⎯
+ Test Files  1 failed | 30 passed (31)
+      Tests  9 failed | 354 passed (363)
+exit code: 1
+
+=== Cycle 1 E3/E4 editBlock green ===
+Time: 2026-12-03 23:35 PST
+Base commit: 9ffae7e
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  31 passed (31)
+      Tests  363 passed (363)
+exit code: 0
+
+=== Cycle 2 E3 editTask red (the no-change case passes on the stub, noted as a guard) ===
+Time: 2026-12-03 23:37 PST
+Base commit: 3ea267f
+$ npx vitest run
+  }
+ ❯ src/domain/editing/edit-task.test.ts:128:49
+    126|
+    127|   it("refuses to remove the deadline while the task has blocks", () =>…
+    128|     expect(editTask(input({ deadline: null }))).toEqual(conflict("bloc…
+       |                                                 ^
+    129|   });
+    130|
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/12]⎯
+ FAIL  src/domain/editing/edit-task.test.ts > editTask: one direct edit of a task > refuses a goal that does not exist
+AssertionError: expected { kind: 'unchanged' } to deeply equal { kind: 'conflict', …(1) }
+- Expected
++ Received
+  {
+-   "conflict": {
+-     "reason": "unknown-goal",
+-   },
+-   "kind": "conflict",
++   "kind": "unchanged",
+  }
+ ❯ src/domain/editing/edit-task.test.ts:132:65
+    130|
+    131|   it("refuses a goal that does not exist", () => {
+    132|     expect(editTask(input({ goalId: "goal-of-someone-else" }))).toEqua…
+       |                                                                 ^
+    133|   });
+    134| });
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/12]⎯
+ Test Files  1 failed | 31 passed (32)
+      Tests  12 failed | 364 passed (376)
+exit code: 1
+
+=== Cycle 2 E3 editTask green ===
+Time: 2026-12-03 23:39 PST
+Base commit: 340f787
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  32 passed (32)
+      Tests  376 passed (376)
+exit code: 0
+
+=== Cycle 3 E2/E5 undoEdit red (nothing-to-undo passes on the stub, noted as a guard) ===
+Time: 2026-12-03 23:40 PST
+Base commit: 1609c0e
+$ npx vitest run
++ Received
+  {
+-   "conflict": {
+-     "conflict": {
+-       "block": {
+-         "end": "2026-12-07T19:00:00Z",
+-         "id": "task-1:block",
+-         "start": "2026-12-07T17:00:00Z",
+-         "status": "accepted",
+-         "taskId": "task-1",
+-         "userId": "user-1",
+-         "version": 2,
+-       },
+-       "reason": "blocks-after-deadline",
+-     },
+-     "reason": "task-deadline",
+-   },
+-   "kind": "conflict",
++   "kind": "nothing-to-undo",
+  }
+ ❯ src/domain/editing/undo-edit.test.ts:113:78
+    111|     const lateBlock = { ...block, start: "2026-12-07T17:00:00Z", end: …
+    112|     const latest = edit([{ target: "task", before: task, after: later …
+    113|     expect(undoEdit(input(latest, { tasks: [later], blocks: [lateBlock…
+       |                                                                              ^
+    114|       kind: "conflict",
+    115|       conflict: { reason: "task-deadline", conflict: { reason: "blocks…
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+ Test Files  1 failed | 32 passed (33)
+      Tests  6 failed | 377 passed (383)
+exit code: 1
+
+=== Cycle 3 E2/E5 undoEdit green ===
+Time: 2026-12-03 23:41 PST
+Base commit: d406e69
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  33 passed (33)
+      Tests  383 passed (383)
+exit code: 0
+
+=== Cycle 4 E1/E5 apply layer red ===
+Time: 2026-12-03 23:49 PST
+Base commit: 1a8cad2
+$ npx vitest run
+-   "title": "Lab 5 report",
++   "title": "Lab 5 for CS6983",
+  }
+ ❯ src/server/editing/apply.test.ts:204:44
+    202|     await undoLastEdit(context);
+    203|     expect(await repos.timeBlocks.get(block.id)).toMatchObject({ start…
+    204|     expect(await repos.tasks.get(task.id)).toMatchObject({ title: "Lab…
+       |                                            ^
+    205|   });
+    206|
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/12]⎯
+ FAIL  src/server/editing/apply.test.ts > undoLastEdit > refuses when the record changed after the edit
+AssertionError: expected { status: 'error', …(1) } to deeply equal { status: 'error', …(1) }
+- Expected
++ Received
+  {
+-   "error": "This can't be undone because it was changed again afterwards.",
++   "error": "Not built yet.",
+    "status": "error",
+  }
+ ❯ src/server/editing/apply.test.ts:210:41
+    208|     await editTaskDetails(context, { taskId: task.id, version: 1, chan…
+    209|     await repos.tasks.save({ ...task, version: 2, title: "Lab 5 report…
+    210|     expect(await undoLastEdit(context)).toEqual({
+       |                                         ^
+    211|       status: "error",
+    212|       error: "This can't be undone because it was changed again afterw…
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/12]⎯
+ Test Files  1 failed | 33 passed (34)
+      Tests  12 failed | 383 passed (395)
+exit code: 1
+
+=== Cycle 4 E1/E5 apply layer green ===
+Time: 2026-12-03 23:52 PST
+Base commit: 837c843
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  34 passed (34)
+      Tests  395 passed (395)
+exit code: 0
+
+=== Cycle 5 action inputs red (the three refusal cases pass on the stub, noted as guards) ===
+Time: 2026-12-03 23:53 PST
+Base commit: c9a3e62
+$ npx vitest run
++   "error": "Something went wrong. Please reload the page and try again.",
++   "kind": "invalid",
+  }
+ ❯ src/server/editing/input.test.ts:49:48
+     47|       goalId: null,
+     48|     };
+     49|     expect(parseTaskEdit({ ...edit, change })).toEqual({ kind: "ok", v…
+       |                                                ^
+     50|     expect(parseTaskEdit({ ...edit, change: { deadline: null, estimate…
+     51|       kind: "ok",
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+ FAIL  src/server/editing/input.test.ts > parseTaskEdit: changing a task's details from a page > leaves the meaning of a bad estimate to the rules, which explain it
+AssertionError: expected { kind: 'invalid', …(1) } to match object { kind: 'ok' }
+(1 matching property omitted from actual)
+- Expected
++ Received
+  {
+-   "kind": "ok",
++   "kind": "invalid",
+  }
+ ❯ src/server/editing/input.test.ts:56:73
+     54|
+     55|   it("leaves the meaning of a bad estimate to the rules, which explain…
+     56|     expect(parseTaskEdit({ ...edit, change: { estimatedMinutes: 0 } })…
+       |                                                                         ^
+     57|   });
+     58|
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+ Test Files  1 failed | 34 passed (35)
+      Tests  4 failed | 398 passed (402)
+exit code: 1
+
+=== Cycle 5 action inputs green ===
+Time: 2026-12-03 23:54 PST
+Base commit: a1c4aaa
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  35 passed (35)
+      Tests  402 passed (402)
+exit code: 0
+
+=== Commits for #16 (red, then green; each green entry's base commit is its red commit) ===
+Cycle 1 E3/E4 editBlock: red 9ffae7e, green 3ea267f. The "unchanged" case passed on the stub, as a guard.
+Cycle 2 E3 editTask: red 340f787, green 1609c0e. The "no change" case passed on the stub, as a guard. Refactor 1a8cad2 (test helper only).
+Cycle 3 E2/E5 undoEdit: red d406e69, green 5f6f351. "Nothing to undo" passed on the stub, as a guard.
+Cycle 4 E1/E5 apply layer on the in-memory store: red 837c843, green 2256cb7. Refactor c9a3e62 (shared input checks with chat).
+Cycle 5 action inputs: red a1c4aaa, green 0084134. The three refusal cases passed on the stub, as guards.
+=== Cycle 6 security review fix: remove only at the version read (red) ===
+Time: 2026-12-04 00:01 PST
+Base commit: 133033c
+$ npx vitest run
++ Received
+  {
+-   "error": "Not saved, please try again.",
+-   "status": "error",
++   "changes": [
++     {
++       "before": {
++         "end": "2026-12-04T19:00:00Z",
++         "id": "task-1:block",
++         "start": "2026-12-04T17:00:00Z",
++         "status": "accepted",
++         "taskId": "task-1",
++         "userId": "user-1",
++         "version": 1,
++       },
++       "target": "time-block",
++     },
++   ],
++   "status": "saved",
+  }
+ ❯ src/server/editing/apply.test.ts:172:104
+    170|       },
+    171|     };
+    172|     expect(await editBlockTime(racing, { blockId: block.id, version: 1…
+       |                                                                                                        ^
+    173|       status: "error",
+    174|       error: "Not saved, please try again.",
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+ Test Files  3 failed | 32 passed (35)
+      Tests  5 failed | 402 passed (407)
+exit code: 1
+
+=== Cycle 6 security review fix: remove only at the version read (green) ===
+Time: 2026-12-04 00:02 PST
+Base commit: 0633067
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  35 passed (35)
+      Tests  407 passed (407)
+exit code: 0
+
+=== Cycle 7 security review fix: keep only the latest edit (red) ===
+Time: 2026-12-04 00:02 PST
+Base commit: ef161c9
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ ❯ src/server/editing/apply.test.ts (14 tests | 1 failed) 37ms
+     × keeps only the latest edit, since no other can be undone 6ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  src/server/editing/apply.test.ts > undoLastEdit > keeps only the latest edit, since no other can be undone
+AssertionError: expected [ 'edit-1', 'edit-2', 'edit-3' ] to deeply equal [ 'edit-3' ]
+- Expected
++ Received
+  [
++   "edit-1",
++   "edit-2",
+    "edit-3",
+  ]
+ ❯ src/server/editing/apply.test.ts:234:67
+    232|     await editTaskDetails(context, { taskId: task.id, version: 2, chan…
+    233|     await editBlockTime(context, { blockId: block.id, version: 1, chan…
+    234|     expect((await repos.planEdits.list()).map((edit) => edit.id)).toEq…
+       |                                                                   ^
+    235|   });
+    236|
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+ Test Files  1 failed | 34 passed (35)
+      Tests  1 failed | 407 passed (408)
+exit code: 1
+
+=== Cycle 7 security review fix: keep only the latest edit (green) ===
+Time: 2026-12-04 00:03 PST
+Base commit: b42d0c4
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  35 passed (35)
+      Tests  408 passed (408)
+exit code: 0
+
+Cycle 6 security review fix, versioned remove: red 0633067, green ef161c9.
+Cycle 7 security review fix, keep only the latest edit: red b42d0c4, green 70c4432.
+Cycles 6 and 7 come from the security-reviewer run on this branch, recorded in docs/evidence/16-security-review/issue-16.txt.
