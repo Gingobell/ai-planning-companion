@@ -46,6 +46,7 @@ Current phase: HW4 is complete. The repository contains a Next.js skeleton with 
 - `npm run typecheck` runs `next typegen` (generates route types such as `LayoutProps`) and then `tsc --noEmit`.
 - `npm test` runs Vitest once; `npm run test:watch` runs it in watch mode; `npm run test:coverage` adds a V8 coverage report.
 - `npm run format:check` runs Prettier (`.prettierrc.json`, print width 120); `npm run format` rewrites files. Markdown is excluded in `.prettierignore`.
+- The Mac companion has its own commands in `desktop/` (`npm install`, `npm start`, `npm run typecheck`, `npm test`); see `desktop/README.md`. The root typecheck, lint and Vitest do not include it.
 - CI (`.github/workflows/ci.yml`) runs lint, format check, typecheck and tests with coverage on every pull request and push to `main`, plus a security job with Gitleaks on the full history and `npm audit --audit-level=high`.
 - `.github/workflows/neon-branch-cleanup.yml` deletes a pull request's Neon preview branch (`preview/<git branch>`) when the pull request is merged or closed, so the Free plan's 10-branch limit is not reached. It needs the repository variable `NEON_PROJECT_ID` and the secret `NEON_API_KEY` (a project-scoped Neon API key).
 - Single test file: `npx vitest run path/to/file.test.ts`. Single test by name: `npx vitest run -t "test name"`.
@@ -79,7 +80,7 @@ This project uses Next.js 16.4.6 and React 19.3, which have breaking changes com
 | ORM and migrations | Drizzle ORM with drizzle-kit migrations; PGlite for database tests without a server | In repo |
 | Authentication | Neon Auth (managed Better Auth; users stored in the `neon_auth` schema of the same database) | In repo; the app reads `DATABASE_NEON_AUTH_BASE_URL`, which the Neon integration sets per deployment, so each preview uses the Auth of its own database branch with its URL already trusted; only the production URL is added by hand |
 | LLM (in the app) | Google Gemini API (`@google/genai`) behind the `LanguageModel` adapter in `src/llm/`; zod checks every answer. Free tier, where Google uses submitted content to improve its products; this is disclosed at sign-up and in the README. Key in `GEMINI_API_KEY`, model in `GEMINI_MODEL` (default `gemini-3.5-flash-lite`), so a paid key can replace it without code changes | In repo |
-| Mac companion | Electron thin shell: global shortcut, small window loading the web chat, notifications | Chosen, not in repo |
+| Mac companion | Electron thin shell in `desktop/` with its own `package.json`: global shortcut, small window loading the web chat, notifications. Runs from source with `npm start`, not packaged or signed | In repo (shortcut and window); notifications planned (#40) |
 | Hosting and CI | Vercel Hobby, production at https://ai-planning-companion.vercel.app, a preview deploy for every pull request; GitHub Actions | In repo |
 | MCP for Claude Code | Playwright MCP server in a shared `.mcp.json`, used for simulated-user acceptance testing | Chosen, not in repo |
 
