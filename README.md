@@ -32,6 +32,56 @@ Project 3 is being built in stages. Homework 4 is the first stage and is complet
 | UI style and design rules | [DESIGN.md](DESIGN.md) |
 | Stack, architecture, conventions and the rule file index for AI agents | [CLAUDE.md](CLAUDE.md) |
 
+## Architecture
+
+```mermaid
+flowchart TB
+  user([User])
+
+  subgraph clients[Clients]
+    web["Web app in the browser<br/>Chat, Today, Week, Goals, Preferences"]
+    mac["Mac companion, Electron<br/>shortcut opens a small window<br/>with the web chat (planned, #39)"]
+  end
+
+  subgraph vercel["Next.js app on Vercel"]
+    proxy["Sign-in check<br/>src/proxy.ts"]
+    pages["Pages and components<br/>src/app, src/components"]
+    actions["Server actions<br/>src/server: chat, editing, preferences<br/>every input checked with zod"]
+    session["getCurrentUser()<br/>repositories bound to the signed-in user"]
+    domain["Domain rules, pure TypeScript<br/>src/domain: capture, clarification,<br/>scheduling, editing, progress,<br/>preferences, reminders"]
+    llm["LanguageModel adapter<br/>src/llm, answers checked with zod"]
+    data["Data layer, Drizzle<br/>src/data/postgres"]
+    authApi["Auth API route<br/>src/app/api/auth"]
+    runner["Reminder and check-in runner<br/>(planned, #23)"]
+  end
+
+  gemini[("Google Gemini API")]
+  neon[("Neon Postgres<br/>app tables")]
+  neonAuth[("Neon Auth<br/>users in the neon_auth schema")]
+
+  user --> web
+  user -.-> mac
+  mac -. loads .-> web
+  web --> proxy --> pages
+  web -- sign in --> authApi --> neonAuth
+  pages --> actions
+  actions --> domain
+  actions --> session --> data --> neon
+  actions --> llm --> gemini
+  runner -.-> domain
+  runner -.-> data
+  runner -. check-ins in chat .-> web
+  neonAuth --- neon
+
+  classDef planned stroke-dasharray: 5 5
+  class mac,runner planned
+```
+
+- A chat message goes from the web app to a server action, which asks Gemini through the adapter to read it, passes what Gemini proposes through the domain rules, and saves the result through the data layer. Gemini only proposes; the rules decide what is saved.
+- The domain rules never call out to the database, the model or the framework, so arrows only point into them.
+- Every read and write goes through `getCurrentUser()`, whose repositories only reach the signed-in user's records.
+- Dashed parts are planned and not deployed yet. Each preview deploy gets its own Neon database branch; production deploys from `main`.
+
 ## Homework 4
 
 Homework 4 builds the scheduling core of the product: **time block recommendation** ([src/domain/scheduling/recommend-time-block.ts](src/domain/scheduling/recommend-time-block.ts)). Given a task with a deadline, the user's availability and existing commitments, it finds the earliest time block that fits, or explains why none does. Every later feature that schedules work relies on it.

@@ -35,7 +35,7 @@ Status values: **Done**, **Configured** (set up, real usage evidence still neede
 | At least 2 hooks in `.claude/settings.json`: one PreToolUse or PostToolUse, one quality gate | Configured | PreToolUse partner check before `git push`, PostToolUse lint and Stop test gate, see "Hooks" in [CLAUDE.md](../../CLAUDE.md); record first real runs in `docs/evidence/` |
 | At least 1 MCP server, shared `.mcp.json`, real workflow evidence | Planned | Playwright MCP server for simulated-user acceptance testing, see [p3-work-split.md](p3-work-split.md) |
 | At least 1 agent option (custom sub-agents in `.claude/agents/`, agent teams, or an Agent SDK feature), with real usage | Partial | `security-reviewer` sub-agent in `.claude/agents/` (#41), real run in `docs/evidence/16-security-review/`; `simulated-user` follows with #42 |
-| Parallel worktrees: at least 2 features developed in parallel, visible in branch history | Not started | |
+| Parallel worktrees: at least 2 features developed in parallel, visible in branch history | Partial | Jingyi: on December 4, [#85](https://github.com/Gingobell/ai-planning-companion/pull/85) (`feat/explain-conflicts`) and [#86](https://github.com/Gingobell/ai-planning-companion/pull/86) (`fix/pre-push-worktree`) were built at the same time in separate git worktrees; [#87](https://github.com/Gingobell/ai-planning-companion/pull/87) and [#88](https://github.com/Gingobell/ai-planning-companion/pull/88) each had their own worktree too |
 | At least 2 writer/reviewer PRs: one agent writes, another reviews; C.L.E.A.R. in review comments; AI disclosure (% AI-generated, tool, human review) | Partial | C.L.E.A.R. is defined in "Code review" in [CLAUDE.md](../../CLAUDE.md). First writer/reviewer PR: [#1](https://github.com/Gingobell/ai-planning-companion/pull/1), reviewed and merged. The PR template in `.github/pull_request_template.md` asks for the C.L.E.A.R. points and the AI disclosure |
 
 ## Testing and TDD
@@ -66,7 +66,7 @@ Status values: **Done**, **Configured** (set up, real usage evidence still neede
 
 | Requirement | Status | Evidence or next step |
 | --- | --- | --- |
-| Clear README with a Mermaid architecture diagram | Partial | [README](../../README.md) exists; no diagram yet |
+| Clear README with a Mermaid architecture diagram | Partial | Architecture diagram in the [README](../../README.md) (#29); the reminder runner (#23) and the Mac companion (#39) are drawn as planned until they ship |
 | Pair-written technical blog post (Medium, dev.to or similar) | Not started | |
 | 5 to 10 minute demo video covering the app and the Claude Code workflow | Not started | |
 | Individual 500-word reflection per partner | Not started | Each partner writes their own |
