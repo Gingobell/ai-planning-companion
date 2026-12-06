@@ -49,3 +49,7 @@ CLAUDE.local.md
 
 # Playwright MCP screenshots and traces
 /.playwright-mcp
+
+# Playwright reports
+/playwright-report
+/test-results
