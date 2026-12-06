@@ -117,4 +117,8 @@ git config core.hooksPath .githooks
 
 If Gitleaks is missing, the hook stops the commit and says how to install it. CI also scans the full history with Gitleaks and runs `npm audit --audit-level=high`.
 
+### Pipeline and deploys
+
+Every pull request runs the checks in CI, waits for its Vercel preview and checks that it loads, and gets one automated C.L.E.A.R. review from Claude Code as a comment. A merge to `main` deploys to production only after every CI job passes; Vercel no longer deploys `main` on its own. The repository needs the secret `VERCEL_TOKEN`, one of the secrets `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`, and the variables `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`; details are under Commands in [CLAUDE.md](CLAUDE.md).
+
 Built with Next.js, TypeScript and Vitest. Stack decisions are recorded in [CLAUDE.md](CLAUDE.md).

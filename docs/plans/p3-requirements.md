@@ -23,7 +23,7 @@ Status values: **Done**, **Configured** (set up, real usage evidence still neede
 | Next.js full stack | Partial | App shell, sign-in and sign-up pages, server actions and the auth API route in `src/app/` |
 | Database (PostgreSQL recommended) | Done | Neon PostgreSQL with a Drizzle schema, migrations and repositories ([#6](https://github.com/Gingobell/ai-planning-companion/issues/6), PR #49) |
 | Authentication | Done | Neon Auth sign-up, sign-in and sign-out; every read and write scoped to the signed-in user ([#7](https://github.com/Gingobell/ai-planning-companion/issues/7), PR #51) |
-| Hosting with preview deploys (Vercel) | Done | Production deploys from `main`; every pull request gets a preview deploy and its own database branch ([#8](https://github.com/Gingobell/ai-planning-companion/issues/8), PR #47) |
+| Hosting with preview deploys (Vercel) | Done | Production deploys from `main` through GitHub Actions after CI passes (#27); every pull request gets a preview deploy and its own database branch ([#8](https://github.com/Gingobell/ai-planning-companion/issues/8), PR #47) |
 
 ## Claude Code mastery
 
@@ -51,7 +51,7 @@ Status values: **Done**, **Configured** (set up, real usage evidence still neede
 
 | Requirement | Status | Evidence or next step |
 | --- | --- | --- |
-| GitHub Actions with all 8 stages passing: ESLint + Prettier, `tsc --noEmit`, unit/integration tests, Playwright E2E, `npm audit`, AI PR review (claude-code-action or `claude -p`), preview deploy, production deploy on merge to main | Partial | `.github/workflows/ci.yml` runs ESLint, Prettier, `tsc --noEmit` and unit tests with coverage (#32), and `npm audit` (#33); other stages not added yet |
+| GitHub Actions with all 8 stages passing: ESLint + Prettier, `tsc --noEmit`, unit/integration tests, Playwright E2E, `npm audit`, AI PR review (claude-code-action or `claude -p`), preview deploy, production deploy on merge to main | Partial | `.github/workflows/ci.yml` runs ESLint, Prettier, `tsc --noEmit` and unit tests with coverage (#32), and `npm audit` (#33). `.github/workflows/ai-review.yml` posts an AI review with `claude -p` (#26); `.github/workflows/deploy.yml` checks each preview deploy and deploys production after CI passes on `main` (#27). Playwright E2E is still to come (#43) |
 | At least 4 security gates from the course's 8-gate pipeline | Done | Gates 1 and 2 are in place (#33): a Gitleaks pre-commit hook plus Gitleaks and `npm audit` in CI. Gate 3 (SAST): the `security-reviewer` sub-agent in `.claude/agents/` (#41), first real run in [docs/evidence/16-security-review/](../evidence/16-security-review/). Gate 7: security acceptance criteria in [docs/engineering/definition-of-done.md](../engineering/definition-of-done.md) (#41). The course's eight gates (Week 13, "AI Security & Code Quality"): 1 secrets detection (Gitleaks), 2 dependency scanning, 3 SAST, 4 DAST, 5 container scanning, 6 license compliance, 7 security acceptance criteria, 8 SBOM. Planned: gates 1, 2, 3 (a security review sub-agent) and 7 (Definition of Done), see [p3-work-split.md](p3-work-split.md). OWASP Top 10 awareness in CLAUDE.md is done but is not one of the eight |
 
 ## Pair process
