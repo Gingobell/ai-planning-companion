@@ -22,6 +22,11 @@ export interface BlockAnswerInput extends MessageInput {
   reply: "accept" | "another-time";
 }
 
+export interface PlanChangesAnswerInput extends MessageInput {
+  proposalId: string;
+  reply: "confirm" | "decline";
+}
+
 export const MAX_MESSAGE_LENGTH = 2000;
 const SOMETHING_WRONG = "Something went wrong. Please try again.";
 
@@ -40,6 +45,13 @@ const blockAnswerSchema = z.object({
   blockId: recordId,
   start: instant,
   reply: z.enum(["accept", "another-time"]),
+});
+
+const planChangesAnswerSchema = z.object({
+  label: z.string(),
+  messageId,
+  proposalId: recordId,
+  reply: z.enum(["confirm", "decline"]),
 });
 
 // The text is shown as the user's message, so it must say something and stay within the composer's limit.
@@ -89,5 +101,14 @@ export function parseBlockAnswer(input: unknown): ParsedInput<BlockAnswerInput> 
     input,
     (parsed) => parsed.label,
     ({ messageId: id, blockId, start, reply }, text) => ({ text, messageId: id, blockId, start, reply }),
+  );
+}
+
+export function parsePlanChangesAnswer(input: unknown): ParsedInput<PlanChangesAnswerInput> {
+  return parse(
+    planChangesAnswerSchema,
+    input,
+    (parsed) => parsed.label,
+    ({ messageId: id, proposalId, reply }, text) => ({ text, messageId: id, proposalId, reply }),
   );
 }

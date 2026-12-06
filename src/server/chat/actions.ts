@@ -4,7 +4,12 @@ import { refresh } from "next/cache";
 import { Temporal } from "temporal-polyfill";
 import { getLanguageModel } from "@/llm/gemini";
 import type { LanguageModel } from "@/llm/language-model";
-import { parseBlockAnswer, parseMessage, parseQuestionAnswer } from "@/server/chat/action-input";
+import {
+  parseBlockAnswer,
+  parseMessage,
+  parsePlanChangesAnswer,
+  parseQuestionAnswer,
+} from "@/server/chat/action-input";
 import { captureMessage, type CaptureMessageInput } from "@/server/chat/capture-message";
 import { getCurrentUser } from "@/server/session";
 
@@ -23,12 +28,13 @@ function languageModel(): LanguageModel | undefined {
 
 type Choice = NonNullable<CaptureMessageInput["choice"]>;
 type BlockChoice = NonNullable<CaptureMessageInput["blockChoice"]>;
+type ChangeChoice = NonNullable<CaptureMessageInput["changeChoice"]>;
 
 // The client sends the same messageId when it retries, so a retry never creates duplicates (PRD Section 7).
 async function capture(
   text: string,
   messageId: string,
-  buttons: { choice?: Choice; blockChoice?: BlockChoice } = {},
+  buttons: { choice?: Choice; blockChoice?: BlockChoice; changeChoice?: ChangeChoice } = {},
 ): Promise<SendMessageResult> {
   const current = await getCurrentUser();
   if (current === undefined) return { status: "error", error: "Please sign in again." };
@@ -98,4 +104,18 @@ export async function answerBlock(input: {
   if (parsed.kind === "invalid") return { status: "error", error: parsed.error };
   const { text, messageId, blockId, start, reply } = parsed.value;
   return capture(text, messageId, { blockChoice: { blockId, start, reply } });
+}
+
+// Apply changes or Keep as is on a list of plan changes made in chat (#17). The list is checked again on the
+// latest saved plan before anything is applied.
+export async function answerPlanChanges(input: {
+  label: string;
+  messageId: string;
+  proposalId: string;
+  reply: ChangeChoice["reply"];
+}): Promise<SendMessageResult> {
+  const parsed = parsePlanChangesAnswer(input);
+  if (parsed.kind === "invalid") return { status: "error", error: parsed.error };
+  const { text, messageId, proposalId, reply } = parsed.value;
+  return capture(text, messageId, { changeChoice: { proposalId, reply } });
 }

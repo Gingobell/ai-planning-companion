@@ -49,6 +49,13 @@ export interface ReplyFacts {
   // the facts that explain why and what the user may choose instead. The deadline itself never changes.
   noFit: NoFit[];
   questions: ReplyQuestion[];
+  // Changes to the saved plan asked for in chat (#17), each worded as done, such as 'Moved "Lab 5" from ... to
+  // ...'. planChanged was saved and can be undone; planChangesProposed waits for Apply changes; planChangesRefused
+  // was not saved, with the reason; planKeptAsIs means the user dropped a listed change.
+  planChanged?: string[];
+  planChangesProposed?: string[];
+  planChangesRefused?: { item: string; reason: string }[];
+  planKeptAsIs?: boolean;
 }
 
 export const replySchema = z.object({
@@ -89,6 +96,9 @@ export function replySystemPrompt(): string {
     "you can plan by its proposal from now on; change nothing yet. Say each preferencesSaved entry is remembered.",
     "For each contextsSaved entry, say it is noted only through that day and future plans stay as they are. For each",
     "preferencesNotSaved entry, say it was not saved because the user removed or corrected it before.",
+    "Say each planChanged entry was done and can be undone. Present planChangesProposed as a list the user can",
+    "apply or keep as is, and say nothing changed yet. For each planChangesRefused entry, say that item was not",
+    "changed and give its reason. When planKeptAsIs is true, say the plan was kept as it is.",
     "Return each question's wording in questions, one entry per entry of the questions field and nothing else:",
     "a proposed block, a booked block or a conflict is said in reply only, never added to questions. No markdown.",
   ].join(" ");

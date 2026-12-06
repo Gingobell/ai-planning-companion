@@ -1,8 +1,14 @@
 import { Temporal } from "temporal-polyfill";
 import { RouteMark } from "@/components/app-shell/route-mark";
-import { QuestionAnswers, type AskedQuestion, type ProposedBlock } from "@/components/chat/question-answers";
+import {
+  QuestionAnswers,
+  type AskedQuestion,
+  type ProposedBlock,
+  type ProposedPlanChanges,
+} from "@/components/chat/question-answers";
 import { intervalMinutes } from "@/domain/scheduling/next-steps";
 import { describeBlock, describeDeadline, describeMinutes, describePreference } from "@/server/chat/capture-message";
+import { describeChange, editId, proposalId } from "@/server/chat/plan-changes";
 import { getCurrentUser } from "@/server/session";
 
 // Today's conversation in the user's time zone (one chat per local day, PRD Section 6).
@@ -20,12 +26,25 @@ export async function ChatThread() {
   const latest = messages.at(-1);
   const asked: AskedQuestion[] = [];
   const blocks: ProposedBlock[] = [];
+  let planChanges: ProposedPlanChanges | undefined;
+  let canUndo = false;
   if (latest?.role === "assistant") {
-    const [questions, tasks, timeBlocks] = await Promise.all([
+    // A reply's id is "<message id>:reply"; a change it made or listed is "<message id>:edit" or ":proposal" (#17).
+    const messageId = latest.id.replace(/:reply$/u, "");
+    const [questions, tasks, timeBlocks, edit, list] = await Promise.all([
       current.repos.openQuestions.list(),
       current.repos.tasks.list(),
       current.repos.timeBlocks.list(),
+      current.repos.planEdits.get(editId(messageId)),
+      current.repos.planEdits.get(proposalId(messageId)),
     ]);
+    canUndo = edit?.status === "applied";
+    if (list?.status === "proposed") {
+      planChanges = {
+        id: list.id,
+        items: list.changes.flatMap((change) => describeChange(change, tasks, timeZone)),
+      };
+    }
     const titleOf = (taskId: string | undefined) => tasks.find((task) => task.id === taskId)?.title ?? "";
     for (const question of questions) {
       if (question.status !== "open" || question.askedIn !== latest.id) continue;
@@ -87,9 +106,9 @@ export async function ChatThread() {
           </li>
         ),
       )}
-      {(asked.length > 0 || blocks.length > 0) && (
+      {(asked.length > 0 || blocks.length > 0 || planChanges !== undefined || canUndo) && (
         <li>
-          <QuestionAnswers questions={asked} blocks={blocks} />
+          <QuestionAnswers questions={asked} blocks={blocks} planChanges={planChanges} canUndo={canUndo} />
         </li>
       )}
     </ol>

@@ -11,6 +11,39 @@ const localDateTime = z.object({
 
 const hhmm = z.string().regex(/^\d{2}:\d{2}$/);
 
+// A local date and time that must both be given, for a block's new start or end.
+const exactLocalDateTime = z.object({ localDate: localDateTime.shape.localDate, localTime: hhmm });
+
+// One change to the saved plan the message asks for (#17). Blocks and tasks are named by their number in the
+// lists the prompt gives; the application checks every change with the same rules as a direct edit.
+const planChange = z.object({
+  action: z
+    .enum(["move-block", "remove-block", "edit-task"])
+    .describe("move-block: new time for a scheduled block; remove-block: drop it; edit-task: change a task's details"),
+  blockIndex: z
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .describe("move-block and remove-block: number of the block in the scheduled time blocks"),
+  taskIndex: z.number().int().min(0).optional().describe("edit-task: number of the task in the open tasks"),
+  start: exactLocalDateTime.optional().describe("move-block: new local start"),
+  end: exactLocalDateTime
+    .optional()
+    .describe("move-block: new local end; keep the block's length unless the user says"),
+  title: z.string().min(1).max(200).optional().describe("edit-task: new title, only when the user renames it"),
+  deadline: localDateTime.optional().describe("edit-task: new due date the user named"),
+  removeDeadline: z.boolean().optional().describe("edit-task: true only when the user says the task has no deadline"),
+  estimateMinutes: z.number().int().min(1).optional().describe("edit-task: how long the user now says it takes"),
+  priority: z.enum(["low", "medium", "high"]).optional().describe("edit-task: new priority the user named"),
+  statedByUser: z
+    .boolean()
+    .describe(
+      "true only when the user named this exact change, such as the new time; false when you chose the value, " +
+        "for example 'move it to sometime tomorrow' and you picked the time",
+    ),
+});
+
 // A preference as the model proposes it: what it says, the kind of work it covers and an optional time of day.
 const preferenceProposal = z.object({
   description: z
@@ -162,6 +195,10 @@ export const captureExtractionSchema = z.object({
       "Conditions the user describes that could change plans, such as 'I slept badly', when they did not say " +
         "whether it is only now or keeps happening",
     ),
+  planChanges: z
+    .array(planChange)
+    .optional()
+    .describe("Only changes to scheduled blocks or open tasks listed in the prompt that the message asks for"),
 });
 
 export type CaptureExtractionOutput = z.infer<typeof captureExtractionSchema>;
@@ -189,6 +226,10 @@ export function captureSystemPrompt(): string {
     "Answer a condition question only when the user says whether it is only for now or keeps happening.",
     "If the prompt lists confirmed preferences, set preferenceIndex on a task only when that preference clearly",
     "covers the task's kind of work.",
+    "If the prompt lists scheduled time blocks or open tasks and the message asks to move, remove or change one of",
+    "them, add a planChange naming it by its number; a change to an existing task is never a new item. Resolve days",
+    "and times against the current local date. Set statedByUser to true only when the user named the exact change.",
+    "Never change anything the message does not ask about.",
   ].join(" ");
 }
 
@@ -228,9 +269,13 @@ export function capturePrompt(
   timeZone: string,
   openQuestions: OpenQuestionPrompt[] = [],
   preferences: string[] = [],
+  plan: { blocks: string[]; tasks: string[] } = { blocks: [], tasks: [] },
 ): string {
   const numbered = (lines: string[]) => lines.map((line, index) => `${index}. ${line}`).join("\n");
-  const questions = openQuestions.length === 0 ? "" : `\nOpen questions:\n${numbered(openQuestions.map(questionLine))}`;
-  const confirmed = preferences.length === 0 ? "" : `\nConfirmed preferences:\n${numbered(preferences)}`;
-  return `Current local date and time: ${localNow} (${timeZone}).${questions}${confirmed}\nMessage: ${text}`;
+  const section = (title: string, lines: string[]) => (lines.length === 0 ? "" : `\n${title}:\n${numbered(lines)}`);
+  const questions = section("Open questions", openQuestions.map(questionLine));
+  const confirmed = section("Confirmed preferences", preferences);
+  const blocks = section("Scheduled time blocks", plan.blocks);
+  const tasks = section("Open tasks", plan.tasks);
+  return `Current local date and time: ${localNow} (${timeZone}).${questions}${confirmed}${blocks}${tasks}\nMessage: ${text}`;
 }
