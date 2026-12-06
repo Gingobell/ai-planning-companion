@@ -14,7 +14,9 @@ export interface RecommendTimeBlockInput {
 export type TimeBlockRecommendation =
   | { kind: "scheduled"; block: TimeInterval; preference: "met" | "unavailable" | "none" }
   | { kind: "needs-deadline" }
-  | { kind: "infeasible"; reason: "deadline-passed" | "no-free-slot" };
+  | { kind: "infeasible"; reason: "deadline-passed" }
+  // longestFree is the longest free stretch before the deadline, so the work can be offered in a shorter session.
+  | { kind: "infeasible"; reason: "no-free-slot"; longestFree?: TimeInterval };
 
 export function recommendTimeBlock(input: RecommendTimeBlockInput): TimeBlockRecommendation {
   if (input.task.deadline === undefined) {
@@ -46,7 +48,12 @@ export function recommendTimeBlock(input: RecommendTimeBlockInput): TimeBlockRec
 
   const block = firstFit(windows, search);
   if (block === undefined) {
-    return { kind: "infeasible", reason: "no-free-slot" };
+    const longest = longestFree(windows, search);
+    return {
+      kind: "infeasible",
+      reason: "no-free-slot",
+      ...(longest === undefined ? {} : { longestFree: toTimeInterval(longest.start, longest.end) }),
+    };
   }
   return scheduled(block, input.preferredWindow === undefined ? "none" : "unavailable");
 }
@@ -81,6 +88,34 @@ function firstFit(windows: Iterable<ZonedWindow>, search: SlotSearch): ZonedWind
     }
   }
   return undefined;
+}
+
+// The longest conflict-free stretch inside the windows that ends by the deadline, in whole slots; the earliest
+// wins a tie.
+function longestFree(windows: ZonedWindow[], search: SlotSearch): ZonedWindow | undefined {
+  let best: ZonedWindow | undefined;
+  let bestMinutes = 0;
+  const consider = (start: Temporal.ZonedDateTime, end: Temporal.ZonedDateTime) => {
+    const minutes = Math.floor(start.until(end).total({ unit: "minutes" }) / SLOT_MINUTES) * SLOT_MINUTES;
+    if (minutes > bestMinutes) {
+      bestMinutes = minutes;
+      best = { start, end: start.add({ minutes }) };
+    }
+  };
+  for (const window of windows) {
+    let cursor = later(search.earliestStart, window.start);
+    const end = earlier(window.end, search.deadline);
+    if (!isBefore(cursor, end)) continue;
+    const inside = search.busy
+      .filter((busy) => overlaps(busy, { start: cursor, end }))
+      .sort((a, b) => Temporal.ZonedDateTime.compare(a.start, b.start));
+    for (const busy of inside) {
+      if (isBefore(cursor, busy.start)) consider(cursor, busy.start);
+      cursor = later(cursor, busy.end);
+    }
+    if (isBefore(cursor, end)) consider(cursor, end);
+  }
+  return best;
 }
 
 // Pushes the start past every busy interval it would overlap. Touching edges are not overlaps.
