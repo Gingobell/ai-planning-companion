@@ -1,0 +1,51 @@
+Fifth real run of the security-reviewer instructions (#41, course security gate 3)
+
+Date: 2026-12-04
+Target: branch feat/preferences-in-chat (issues #20 and #21, learn preferences in chat and use confirmed
+preferences in later plans), before its pull request, against origin/feat/explain-conflicts at 61cc814 (the PR
+base, #85), branch head cc2904d
+How: this session was opened outside the repository, so .claude/agents/ was not loaded as a named sub-agent. A
+read-only general-purpose sub-agent was told to read .claude/agents/security-reviewer.md and follow it exactly,
+on git diff origin/feat/explain-conflicts...HEAD (12 tool uses, about 1.5 minutes). npm audit was not run because
+package.json and the lockfile did not change. The report below is condensed and translated from its output; the
+verdict, finding and checked areas are unchanged.
+
+== Report ==
+
+Verdict: findings: 1.
+
+[medium] A03/A04: src/server/chat/capture-schema.ts: the model's preferredWindow times were checked only against
+^\d{2}:\d{2}$, so "24:00" or "12:60" passed. A stated preference (stated-preferences.ts) and a "From now on"
+proposal (condition-question.ts) are saved as confirmed. Exploit: "I like to work until midnight" can come back
+as end "24:00"; every later scheduling step then throws a RangeError in Temporal.PlainTime.from
+(recommend-time-block.ts), which actions.ts does not catch, so each chat message fails for that user until the
+preference is removed on the preferences page. Also missing: a length limit on description and scope, and a
+check that start differs from end; the preferences page (parseWording) checks all three. Fix: check times with
+isLocalTime, require start before end, and cap the text at MAX_TEXT_LENGTH as src/server/preferences/input.ts does.
+
+Checked, no problems:
+- A01 access control: new reads and writes go through the repos getCurrentUser() scopes to the session's user;
+  choice.questionId is looked up only among the user's own open questions; new ids (message id prefixes) are
+  saved with onConflictDoNothing, so nothing of another user is overwritten.
+- Widened action input: zod enum; answers are filtered by their question's topic, so "temporary" on a deadline
+  question or "agrees" on a condition question is dropped.
+- A04 preference rules: only confirmed preferences are shown to the model and reach preferredWindowFor;
+  tentative, corrected and removed ones never schedule. An out-of-range preferenceIndex sets nothing.
+  Preferences are read from the database each time. "From now on" goes through suggestPreference, which refuses
+  a preference the user removed or corrected. endsOn uses overflow "reject" and must be after now. Preferences
+  never override commitments or deadlines.
+- A08 migration 0006: four nullable ADD COLUMN statements, safe on existing rows.
+- A03 HTML: model text is rendered as React text; no dangerouslySetInnerHTML.
+- A09 logging: no new log lines; the only console.warn prints counts.
+- A02, A05: no secrets or emails in evidence; no change to .claude/, .github/ or .mcp.json.
+
+Not checked: the migration on Vercel and Neon; npm audit (no dependency change).
+
+== Outcome ==
+
+Fixed on this branch, red cb436b6 and green a54f839 (log in docs/evidence/20-preferences-chat/log.txt). A
+proposal with an impossible time (invalid HH:MM, or a start not before its end) is dropped in the domain
+(isValidProposal in condition-question.ts, used by conditionQuestions and statedPreferences), and the rest of the
+message is still saved, the same way an impossible deadline date is dropped rather than repaired. Description and
+scope are capped at MAX_TEXT_LENGTH in the capture schema, so longer model output is refused as invalid output
+and nothing is saved. The fix was checked by the new tests, not by a second reviewer run.

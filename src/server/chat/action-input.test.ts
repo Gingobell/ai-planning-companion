@@ -44,6 +44,15 @@ describe("parseQuestionAnswer: a button under an open question", () => {
     expect(parseQuestionAnswer({ ...press, reply: "declines" })).toMatchObject({ kind: "ok" });
   });
 
+  it("accepts temporary and recurring for a condition question", () => {
+    const condition = { label: "Just today", messageId: MESSAGE_ID, questionId: "msg-1:condition:0" };
+    expect(parseQuestionAnswer({ ...condition, reply: "temporary" })).toEqual({
+      kind: "ok",
+      value: { text: "Just today", messageId: MESSAGE_ID, questionId: condition.questionId, reply: "temporary" },
+    });
+    expect(parseQuestionAnswer({ ...condition, reply: "recurring" })).toMatchObject({ kind: "ok" });
+  });
+
   it("refuses a question id or label that is not a string, and any other reply", () => {
     expect(parseQuestionAnswer({ ...press, questionId: { id: "x" }, reply: "agrees" })).toEqual(SOMETHING_WRONG);
     expect(parseQuestionAnswer({ ...press, label: 7, reply: "agrees" })).toEqual(SOMETHING_WRONG);
