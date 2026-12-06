@@ -19,6 +19,8 @@ export interface ProposedBlock {
   start: string;
   taskTitle: string;
   when: string;
+  // Set when the whole task does not fit before its deadline, such as "1 hour of 2 hours".
+  shorterSession?: string;
 }
 
 const focusComposer = () => document.getElementById("composer")?.focus();
@@ -81,7 +83,10 @@ export function QuestionAnswers({ questions, blocks = [] }: { questions: AskedQu
     ...blocks.map((block): Decision => ({
       key: block.id,
       label: "Suggestion",
-      heading: `Time block for “${block.taskTitle}”`,
+      heading:
+        block.shorterSession === undefined
+          ? `Time block for “${block.taskTitle}”`
+          : `Shorter session for “${block.taskTitle}”, ${block.shorterSession}`,
       value: block.when,
       accept: (messageId) =>
         answerBlock({
