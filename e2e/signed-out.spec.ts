@@ -1,13 +1,15 @@
 import { expect, test } from "@playwright/test";
+import { navItems } from "../src/components/app-shell/nav-items";
 
 // E3: signed-out visitors reach only the sign-in and sign-up pages (PRD Section 7, issue #7). Needs no account and
-// no model, so it runs on every pull request against a local production build.
+// no model, so it runs on every pull request against a local production build. The pages come from the sidebar
+// list, so a new page is covered without changing this file.
 
 test.describe("signed out", () => {
-  for (const path of ["/", "/today", "/week", "/goals", "/preferences"]) {
-    test(`${path} redirects to sign in`, async ({ page }) => {
-      await page.goto(path);
-      await expect(page).toHaveURL(/\/sign-in/);
+  for (const { href } of navItems) {
+    test(`${href} redirects to sign in`, async ({ page }) => {
+      await page.goto(href);
+      await expect.poll(() => new URL(page.url()).pathname).toBe("/sign-in");
     });
   }
 

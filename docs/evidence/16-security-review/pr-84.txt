@@ -1,0 +1,30 @@
+security-reviewer run on PR #84 (feat: Playwright end-to-end tests in CI, #43 phase 1)
+
+Date: 2026-12-06
+Target: branch feat/e2e-tests merged with main, plus the review fixes (bypass removed, pages from navItems,
+exact /sign-in check, local env notes). Definition of Done item 11, asked for in Jingyi's review.
+How: the security-reviewer sub-agent read `git diff origin/main...HEAD` and `git diff HEAD` (2 tool uses,
+about 90 seconds).
+
+== Report (shortened) ==
+
+Verdict: findings: 2, both from public preview deploys (a Vercel setting), not from the CI job.
+
+[medium] A01/A04: docs/plans/e2e-tests.md:9, CLAUDE.md Hosting row: previews are public and each runs
+unreviewed pull request code against its own Neon branch. If preview branches are made from production
+(Neon's default), each holds a copy of every user's records and the neon_auth rows, reachable through any
+access-control bug in that PR; real users could also sign in there with their production passwords.
+Fix: turn Vercel Authentication back on for previews and send the bypass header from the tests, or make
+preview branches from an empty seed branch and record that in the Hosting row.
+
+[medium] A04/A05: docs/plans/e2e-tests.md:9: anyone with a preview link can sign up and send chat messages.
+If previews share production's GEMINI_API_KEY, a stranger can use up the free daily quota and stop production
+chat. Fix: keep previews protected, or give previews their own Gemini key.
+
+Checked, no problem: the e2e job (pull_request, contents: read, no secrets, unresolvable .invalid auth URL,
+cookie secret made per run and never printed, artifact only on failure for 7 days); playwright.config.ts reads
+no secret; e2e/signed-out.spec.ts holds no credentials; @playwright/test is a devDependency pinned by the
+lockfile, npm audit has no high or critical finding; .env.example adds only an empty E2E_BASE_URL.
+
+Not checked (needs Jingyi, who owns Vercel and Neon): Vercel's protection settings, which branch previews are
+made from, and whether previews share production's Gemini key. Raised on PR #84.
