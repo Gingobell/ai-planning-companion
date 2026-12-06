@@ -43,6 +43,7 @@ export function samples(userId: Id) {
     status: "in-progress" as const,
     remindersEnabled: true,
     acceptance: "accepted" as const,
+    preferenceScope: "lab work",
   };
   const blockOne = {
     ...base("block-1"),
@@ -170,6 +171,19 @@ export function samples(userId: Id) {
         question: "When do you usually work?",
         status: "open" as const,
         answerOptions: ["Weekdays 9:00 to 17:00", "Evenings 19:00 to 22:00"],
+      },
+      {
+        ...base("question-condition"),
+        topic: "condition" as const,
+        question: "Is this just today, or should focused work move to the afternoon from now on?",
+        status: "open" as const,
+        condition: "slept badly",
+        conditionEndsAt: "2026-11-25T07:59:59Z",
+        proposedPreference: {
+          description: "Focused work in the afternoon",
+          scope: "focused work",
+          preferredWindow: { start: "13:00", end: "17:00" },
+        },
       },
     ],
     progressReports: [

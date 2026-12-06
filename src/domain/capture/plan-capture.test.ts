@@ -27,3 +27,25 @@ describe("planCapture: a duration the user states is saved as the user's estimat
     }
   });
 });
+
+describe("planCapture: a task linked to a confirmed preference keeps its scope (U1)", () => {
+  const scopes = ["interview practice", "all"];
+
+  it("saves the scope of the preference the model linked", () => {
+    const [task] = planCapture(
+      { items: [{ ...item(), preferenceIndex: 0 }] },
+      { ...context, preferenceScopes: scopes },
+    ).tasks;
+    expect(task?.preferenceScope).toBe("interview practice");
+  });
+
+  it("ignores an index outside the listed preferences, or a link when no preferences were listed", () => {
+    const outside = planCapture(
+      { items: [{ ...item(), preferenceIndex: 2 }] },
+      { ...context, preferenceScopes: scopes },
+    );
+    const unlisted = planCapture({ items: [{ ...item(), preferenceIndex: 0 }] }, context);
+    expect(outside.tasks[0]).not.toHaveProperty("preferenceScope");
+    expect(unlisted.tasks[0]).not.toHaveProperty("preferenceScope");
+  });
+});
