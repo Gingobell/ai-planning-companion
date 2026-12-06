@@ -125,7 +125,7 @@ Current layout:
 Strict test-driven development, following the protocol imported below. Summary:
 
 - For the TDD features listed in [docs/plans/p3-work-split.md](docs/plans/p3-work-split.md), every acceptance criterion gets a failing test before any implementation code exists. Other code with logic still gets tests; pure layout, styling and configuration are checked without them (see the protocol).
-- Unit tests cover domain rules and edge cases (boundaries, empty inputs, DST transitions). Integration tests will cover route handlers and database writes once they exist. Playwright E2E tests will cover the core user flow in P3.
+- Unit tests cover domain rules and edge cases (boundaries, empty inputs, DST transitions). Integration tests run the server actions and the auth route over a PGlite database with the committed migrations, with only the session, Neon Auth, Next.js and Gemini replaced (`src/server/testing/integration-db.ts`). Playwright E2E tests will cover the core user flow in P3.
 - Tests assert behavior through public functions, not implementation details.
 - Target at least 70% coverage for the project, measured in CI once it exists.
 - Model calls are replaced with test doubles in tests. A passing test with a double verifies application behavior only, never model quality.
