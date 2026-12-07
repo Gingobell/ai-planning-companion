@@ -2,7 +2,7 @@ import { Temporal } from "temporal-polyfill";
 import { localDeadlineToInstant } from "@/domain/capture/plan-capture";
 import { planChatChanges, type ChatChange, type RefusedChange } from "@/domain/editing/chat-changes";
 import type { TaskChange } from "@/domain/editing/edit-task";
-import type { EditedRecord, Id, Task, TimeBlock } from "@/domain/records";
+import type { EditedRecord, Id, PlanEdit, Task, TimeBlock } from "@/domain/records";
 import type { ScopedRepositories } from "@/data/scoped-repositories";
 import { describeBlock, describeDeadline, describeMinutes } from "@/server/chat/capture-message";
 import type { CaptureExtractionOutput } from "@/server/chat/capture-schema";
@@ -188,17 +188,35 @@ const contextFor = (input: ChatChangeInput, id: Id): EditContext => ({
 const describeAll = (changes: EditedRecord[], tasks: Task[], timeZone: string) =>
   changes.flatMap((change) => describeChange(change, tasks, timeZone));
 
+// A retry of a message whose change was saved before its reply: the saved change is described again, since the
+// model may read the message differently the second time (security review of #17).
+function savedForMessage(edits: PlanEdit[], messageId: Id, tasks: Task[], timeZone: string) {
+  const applied = edits.find((edit) => edit.id === editId(messageId));
+  // An edit the user has already undone is not applied or described again.
+  if (applied !== undefined) {
+    return applied.status === "applied" ? { planChanged: describeAll(applied.changes, tasks, timeZone) } : {};
+  }
+  const listed = edits.find((edit) => edit.id === proposalId(messageId) && edit.status === "proposed");
+  if (listed !== undefined) return { planChangesProposed: describeAll(listed.changes, tasks, timeZone) };
+  return undefined;
+}
+
 // Plans the changes on the latest saved records. One explicit change applies at once (its undo record is
 // <message id>:edit); changes to several blocks, or chosen by the assistant, are saved as a list to confirm.
 export async function applyChatChanges(input: ChatChangeInput, changes: ChatChange[]): Promise<PlanChangeFacts> {
-  if (changes.length === 0) return {};
   const { repos, now, timeZone } = input;
+  const edits = await repos.planEdits.list();
+  const earlier = edits.some((edit) => edit.id === editId(input.messageId) || edit.id === proposalId(input.messageId));
+  if (!earlier && changes.length === 0) return {};
   const [tasks, blocks, commitments, goals] = await Promise.all([
     repos.tasks.list(),
     repos.timeBlocks.list(),
     repos.fixedCommitments.list(),
     repos.goals.list(),
   ]);
+  const alreadySaved = savedForMessage(edits, input.messageId, tasks, timeZone);
+  if (alreadySaved !== undefined) return alreadySaved;
+  if (changes.length === 0) return {};
   const result = planChatChanges({ changes, tasks, blocks, commitments, goals, now });
   const refused = result.refused.map((entry) => describeRefused(entry, tasks, timeZone));
   const withRefused = (facts: PlanChangeFacts): PlanChangeFacts =>

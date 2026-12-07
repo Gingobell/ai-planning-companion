@@ -1475,4 +1475,48 @@ describe("captureMessage: editing the plan through conversation (#17)", () => {
     const items = await loadSchedule(repos, wednesday);
     expect(items.find((item) => item.id === morning.id)).toMatchObject(EVENING);
   });
+
+  describe("a retry after the change was saved but the reply was not (security review of #17)", () => {
+    // Bob owning the reply's id makes the first reply save fail after the plan change was saved.
+    async function failFirstReply(messageId: string, text: string, first: GenerateJsonResult) {
+      await bobRepos.messages.save({
+        id: `${messageId}:reply`,
+        userId: BOB,
+        version: 0,
+        chatDate: "2026-11-24",
+        role: "assistant",
+        text: "Bob's reply",
+        createdAt: NOW,
+      });
+      expect(await sendChange(messageId, text, [first, NO_PHRASING]).result).toEqual({ kind: "save-failed" });
+      await bobRepos.messages.remove(`${messageId}:reply`);
+    }
+
+    it("describes the change already saved, not a new reading of the message", async () => {
+      const text = "Move the morning lab session to 6 pm.";
+      await failFirstReply("msg-1", text, changes(moveMorningToEvening()));
+      // The model reads the retry differently: the moved block is now second in the list, and an hour later.
+      const later = { ...moveMorningToEvening(), blockIndex: 1, start: local("2026-11-25", "19:00") };
+      const retry = sendChange("msg-1", text, [changes({ ...later, end: local("2026-11-25", "21:00") }), NO_PHRASING]);
+      const reply = replyOf(await retry.result);
+
+      expect(await repos.timeBlocks.get(morning.id)).toMatchObject(EVENING);
+      expect(await repos.planEdits.get("msg-1:edit")).toMatchObject({ status: "applied" });
+      expect(reply).toContain('Moved "Lab 5 for CS6983" from Wed, Nov 25, 9:00');
+      expect(reply).not.toContain("I did not change");
+    });
+
+    it("describes the list already saved and applies nothing from the retry", async () => {
+      const text = "Move the morning session to 6 pm and drop the afternoon one.";
+      await failFirstReply("msg-1", text, changes(moveMorningToEvening(), removeAfternoon));
+      const retry = sendChange("msg-1", text, [changes(removeAfternoon), NO_PHRASING]);
+      const reply = replyOf(await retry.result);
+
+      expect(await repos.timeBlocks.get(afternoon.id)).toBeDefined();
+      expect(await repos.timeBlocks.get(morning.id)).toMatchObject({ start: morning.start });
+      expect(await repos.planEdits.get("msg-1:edit")).toBeUndefined();
+      expect(reply).toContain("once you confirm");
+      expect(reply).toContain('Moved "Lab 5 for CS6983"');
+    });
+  });
 });
