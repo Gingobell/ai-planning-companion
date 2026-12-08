@@ -1,0 +1,49 @@
+Goal steps and estimates (#18). Not a TDD-list feature: tests were written before the implementation,
+run against an empty stub (planGoalSteps returning [], no stepsProposed in the reply), then the code was written.
+Base: origin/main 5de517a. Branch feat/goal-steps.
+Moved from docs/evidence/23-goal-steps, since #94 uses folder 23; the message of b3ee704 still names the old path.
+
+== 2026-12-07 Tests first, before the implementation (stub only, typecheck passes)
+Commit: b3ee704 test: goal steps proposed in chat (#18)
+$ npx vitest run src/domain/capture/goal-steps.test.ts src/domain/scheduling/next-steps.test.ts src/server/chat/capture-message.test.ts
+     × S1, S4: a step for a goal from this message is a proposed task with the assistant's estimate and no deadline
+     × S2: a step for a listed goal is linked to that goal and takes its category
+     × S4: an estimate that is not a valid duration is dropped, and the step is kept without one
+     × S6: keeps at most five steps per goal, counted separately for each goal
+     × S6: trims titles and drops empty ones and ones over the length limit
+     × S6: drops a step that repeats an existing or earlier step of the same goal, ignoring case
+     × S1: ids follow the position in the model's list, so a retry of the same message finds the same steps
+     × S3: skips a proposed step, even with a deadline and no estimate, and plans the accepted task
+     × S1: saves the steps as proposed tasks under the new goal, and a retry saves no second copy
+     × S2: lists only active goals for the model and links steps to the one the user asks about
+     × S3: a step gets no deadline, no question and no time block, even when working hours are known
+     × S4: estimates stay the assistant's and the reply calls them its own
+     × S5: a proposed step can be renamed and re-estimated by the edit rules, and removed without leftovers
+     × S4: lists the steps as suggestions with the assistant's estimates and says nothing is planned yet
+     × S4: tells the model to present steps as suggestions and their estimates as its own
+  AssertionError: expected 'Current local date and time: 2026-11-…' to contain 'Run a half marathon'
+  AssertionError: expected 'I did not find a goal or task in that…' to contain '"Run a half marathon"'
+  AssertionError: expected 'You write a planning assistant\'s sho…' to contain 'stepsProposed'
+  AssertionError: expected [ [ 'propose', 't1' ], …(1) ] to deeply equal [ [ 'propose', 't2' ] ]
+  AssertionError: expected [] to deep equally contain ObjectContaining{…}
+  AssertionError: expected [] to deeply equal [ 'A', 'B', 'C', 'D', 'E', 'G' ]
+  AssertionError: expected [] to deeply equal [ 'Update the resume' ]
+  AssertionError: expected [] to deeply equal [ 'Zero', 'Fraction', 'Over a day' ]
+  AssertionError: expected [] to deeply equal [ 'msg-1:step:0', 'msg-1:step:2' ]
+  AssertionError: expected [] to deeply equal [ [ 'Update the resume', …(1) ], …(1) ]
+  AssertionError: expected [] to deeply equal [ { id: 'msg-1:step:0', …(11) } ]
+  AssertionError: expected [] to deeply equal [ …(2) ]
+  AssertionError: expected [] to have a length of 2 but got +0
+  AssertionError: expected undefined to match object { goalId: 'goal-old', …(2) }
+⎯⎯⎯⎯⎯⎯ Failed Tests 15 ⎯⎯⎯⎯⎯⎯⎯
+ Test Files  3 failed (3)
+      Tests  15 failed | 85 passed (100)
+
+== 2026-12-07 After the implementation
+Commit: eca8709 feat: propose goal steps with assistant estimates in chat (#18)
+$ npx vitest run src/domain/capture/goal-steps.test.ts src/domain/scheduling/next-steps.test.ts src/server/chat/capture-message.test.ts
+ Test Files  3 passed (3)
+      Tests  100 passed (100)
+$ npm test
+ Test Files  46 passed (46)
+      Tests  542 passed (542)

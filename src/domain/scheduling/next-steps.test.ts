@@ -243,3 +243,12 @@ describe("checkProposedBlock: Accept books a proposal only if its time is still 
     expect(check({ commitments: [before, after] })).toEqual({ kind: "free" });
   });
 });
+
+describe("nextSchedulingSteps: steps the assistant proposed are not planned (#18)", () => {
+  it("S3: skips a proposed step, even with a deadline and no estimate, and plans the accepted task", () => {
+    const suggestion = task("t1", { acceptance: "proposed" });
+    const unestimated = task("t3", { acceptance: "proposed", estimatedMinutes: undefined, estimateSource: undefined });
+    const steps = nextSchedulingSteps(input({ tasks: [suggestion, unestimated, task("t2")] }));
+    expect(steps.map((step) => [step.kind, step.task.id])).toEqual([["propose", "t2"]]);
+  });
+});

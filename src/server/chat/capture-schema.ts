@@ -140,6 +140,32 @@ export const captureExtractionSchema = z.object({
     )
     .optional()
     .describe("Only the open questions this message clearly replies to; empty if it only mentions new items"),
+  steps: z
+    .array(
+      z.object({
+        goalIndex: z
+          .number()
+          .int()
+          .min(0)
+          .optional()
+          .describe("Index in items of the goal from this message that the step serves"),
+        existingGoalIndex: z
+          .number()
+          .int()
+          .min(0)
+          .optional()
+          .describe("Number of the active goal the user asked to break down, from the prompt's list"),
+        title: z.string().min(1).describe("One concrete step, short, in the user's own language"),
+        minutes: z
+          .number()
+          .int()
+          .min(1)
+          .optional()
+          .describe("Your realistic estimate of how long the step takes, in minutes"),
+      }),
+    )
+    .optional()
+    .describe("Concrete next steps you propose for a goal, for the user to review; empty if none"),
   preferences: z
     .array(preferenceProposal)
     .optional()
@@ -189,6 +215,9 @@ export function captureSystemPrompt(): string {
     "Answer a condition question only when the user says whether it is only for now or keeps happening.",
     "If the prompt lists confirmed preferences, set preferenceIndex on a task only when that preference clearly",
     "covers the task's kind of work.",
+    "When the message adds a goal and names no tasks for it, or the user asks to break down one of the listed active",
+    "goals, propose 2 to 5 concrete next steps for that goal in steps, each with your realistic estimate in minutes.",
+    "Steps are suggestions the user reviews: never put them in items and never give them a deadline.",
   ].join(" ");
 }
 
@@ -228,9 +257,12 @@ export function capturePrompt(
   timeZone: string,
   openQuestions: OpenQuestionPrompt[] = [],
   preferences: string[] = [],
+  // Titles of the user's active goals, which steps may be proposed for (#18).
+  goals: string[] = [],
 ): string {
   const numbered = (lines: string[]) => lines.map((line, index) => `${index}. ${line}`).join("\n");
   const questions = openQuestions.length === 0 ? "" : `\nOpen questions:\n${numbered(openQuestions.map(questionLine))}`;
   const confirmed = preferences.length === 0 ? "" : `\nConfirmed preferences:\n${numbered(preferences)}`;
-  return `Current local date and time: ${localNow} (${timeZone}).${questions}${confirmed}\nMessage: ${text}`;
+  const active = goals.length === 0 ? "" : `\nActive goals:\n${numbered(goals)}`;
+  return `Current local date and time: ${localNow} (${timeZone}).${questions}${confirmed}${active}\nMessage: ${text}`;
 }

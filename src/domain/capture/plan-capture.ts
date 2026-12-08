@@ -47,9 +47,11 @@ export interface CapturePlan {
 
 // Ids come from the message and the item's position, so capturing the same message again
 // produces the same records instead of new ones.
-function itemId(context: CaptureContext, kind: ExtractedItem["kind"], index: number): Id {
-  return `${context.messageId}:${kind}:${index}`;
-}
+export const capturedItemId = (messageId: Id, kind: ExtractedItem["kind"], index: number): Id =>
+  `${messageId}:${kind}:${index}`;
+
+const itemId = (context: CaptureContext, kind: ExtractedItem["kind"], index: number): Id =>
+  capturedItemId(context.messageId, kind, index);
 
 // The time used when the user names a day but no time: the end of that day.
 const END_OF_DAY = "23:59";

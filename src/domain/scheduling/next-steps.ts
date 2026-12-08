@@ -70,6 +70,8 @@ export function checkProposedBlock(input: ProposedBlockCheckInput): ProposedBloc
 }
 
 const isFinished = (task: Task) => task.status === "completed" || task.status === "canceled";
+// A step the assistant proposed is not the user's plan until they accept it (PRD Section 6, "Plan changes").
+const isSuggestion = (task: Task) => task.acceptance === "proposed";
 const hasOpen = (questions: OpenQuestion[], topic: OpenQuestion["topic"], taskId?: string) =>
   questions.some((q) => q.status === "open" && q.topic === topic && (taskId === undefined || q.taskId === taskId));
 
@@ -89,7 +91,7 @@ export function nextSchedulingSteps(input: NextSchedulingStepsInput): Scheduling
 
   for (const task of input.tasks) {
     if (counted() >= limit) break;
-    if (task.deadline === undefined || isFinished(task)) continue;
+    if (task.deadline === undefined || isFinished(task) || isSuggestion(task)) continue;
     if (input.blocks.some((block) => block.taskId === task.id)) continue;
     if (task.estimatedMinutes === undefined) {
       if (!hasOpen(input.questions, "effort", task.id)) steps.push({ kind: "ask-effort", task });
