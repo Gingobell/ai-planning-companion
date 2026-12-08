@@ -6,7 +6,9 @@ export type ReplyQuestion =
   | { topic: "effort"; task: string; suggestedEstimate?: string }
   | { topic: "availability"; task: string }
   // Whether a condition the user described is only for now, with the preference to plan by if it keeps happening.
-  | { topic: "condition"; condition: string; proposal: string };
+  | { topic: "condition"; condition: string; proposal: string }
+  // What makes a task hard, asked when the user says they are stuck on it, before any suggestion (#19).
+  | { topic: "difficulty"; task: string };
 
 // What the user may choose when work does not fit; the assistant offers these and applies none of them.
 // Worded as the end of "you can ...", so the model and the template use the same phrases.
@@ -52,6 +54,9 @@ export interface ReplyFacts {
   // Steps the assistant proposed for a goal, each with its own estimate when it made one, such as "1 hour". They
   // wait on the Goals page for the user to accept, edit or reject them (#18).
   stepsProposed?: { goal: string; steps: { title: string; estimate?: string }[] }[];
+  // Answers to difficulty questions (#19): the task, the smaller step the assistant proposed for it, if any, with its
+  // own estimate, and whether the task was marked blocked because the user reported a blocker.
+  difficultyAnswers?: { task: string; smallerStep?: { title: string; estimate?: string }; blocked?: true }[];
 }
 
 export const replySchema = z.object({

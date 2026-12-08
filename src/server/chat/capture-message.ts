@@ -163,6 +163,8 @@ function templateQuestion(question: ReplyQuestion): string {
       return `When do you usually work, so I can plan "${question.task}"? For example, weekdays 9:00 to 17:00.`;
     case "condition":
       return `Is "${question.condition}" only for today? If it happens often, I can plan this from now on: ${question.proposal}.`;
+    case "difficulty":
+      return "";
   }
 }
 
@@ -608,6 +610,8 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
           condition: latest.condition ?? "",
           proposal: latest.proposedPreference === undefined ? "" : describePreference(latest.proposedPreference),
         };
+      case "difficulty":
+        return { topic: "difficulty", task: title(latest.taskId) };
     }
   };
   // New questions from the scheduling steps, as records to save once they are worded.

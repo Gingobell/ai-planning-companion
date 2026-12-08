@@ -223,7 +223,7 @@ export function captureSystemPrompt(): string {
 
 // An open question as the model sees it: its topic, the task's title and any suggestion awaiting agreement.
 export interface OpenQuestionPrompt {
-  topic: "deadline" | "effort" | "availability" | "condition";
+  topic: "deadline" | "effort" | "availability" | "condition" | "difficulty";
   taskTitle: string;
   // Condition questions only: the condition and the preference proposed if it keeps happening.
   condition?: string;
@@ -248,6 +248,8 @@ function questionLine(question: OpenQuestionPrompt): string {
       return `When does the user usually work (asked to schedule "${question.taskTitle}")?`;
     case "condition":
       return `Is "${question.condition}" only for today, or does it keep happening? If it keeps happening: ${question.proposal}.`;
+    case "difficulty":
+      return "";
   }
 }
 
