@@ -1,0 +1,49 @@
+Real run of the security-reviewer instructions on issue #19 (#41, course security gate 3)
+
+Date: 2026-12-08
+Target: branch feat/stuck-help (issue #19, help when the user feels stuck), before its commits and pull request,
+against origin/feat/goal-steps at bc6a952 (the PR base, #18), on the uncommitted working tree
+How: this session was opened outside the repository, so .claude/agents/ was not loaded as a named sub-agent. A
+read-only general-purpose sub-agent was told to read .claude/agents/security-reviewer.md and follow it exactly,
+on git diff origin/feat/goal-steps plus the new untracked files (9 tool uses). npm audit was not run because
+package.json and the lockfile did not change. The report below is condensed from its output; the verdict and the
+checked areas are unchanged.
+
+== Report ==
+
+Verdict: no findings.
+
+Checked:
+- A01 access control: the open task list, the open questions and the task each difficulty answer looks up all
+  come from the repositories bound to the session's user. A model-chosen taskIndex can only point into that
+  user's own list, and out-of-range numbers are dropped. parentTaskId and goalId on the smaller step are copied
+  from the user's own task. The button path (action-input.ts) cannot send "explained"; its reply enum is
+  unchanged. No user id comes from the request.
+- A03 injection and model output: model output passes zod first (taskIndex a whole number from 0, blocker.note
+  1 to MAX_TEXT_LENGTH characters, smallerStep.minutes a whole number from 1, then isValidMinutes), the step
+  title is trimmed and dropped when empty or over MAX_TEXT_LENGTH, and the reply is filtered by
+  DIFFICULTY_REPLIES. Data access stays in Drizzle; there is no dangerouslySetInnerHTML. The task titles in the
+  prompt are the same user's own text, so wording in them can only affect that user's own records, within the
+  schema above. The model cannot block a task directly: blocking goes through applyProgressReport, which refuses
+  closed tasks.
+- A04 insecure design: smaller steps are saved as "proposed" with estimateSource "assistant" and no deadline; a
+  task is blocked only when the answer carries a blocker, and its report is saved before the task. Ids are
+  deterministic (<message>:difficulty:<n>, :step, :report) and inserts at version 0 do nothing on conflict, so a
+  retry creates no duplicates. fromMessage now keeps only ids with two parts after the message id; this is safe
+  because message ids are UUIDs, and the existing :goal:, :task: and :step: ids still match.
+- A02, A05, A06, A09: no secrets in the source, tests, plan or evidence log; nothing new sent to the client; no
+  change to .claude/, .github/, .mcp.json, package.json or the lockfile; no new logging.
+- A07, A08, A10: no new routes or actions, no migration (parent_task_id already exists), no server-side fetch.
+
+Noted, not a finding: a version conflict on a task save counts as kept (isKept). If the user edits the same task
+at the same moment, the reply could say it was marked blocked while the save lost the race, leaving a blocker
+report without a blocked task. Only the user's own concurrent action can cause it, and deadline and estimate
+updates already behave the same way.
+
+Not checked: how the live Gemini model treats adversarial wording (whether it sets blocker or stuck when it
+should not), which is model quality; Vercel and Neon settings. The reviewer did not run the tests and only
+skimmed the test file and README diffs.
+
+== Outcome ==
+
+No fixes needed.
