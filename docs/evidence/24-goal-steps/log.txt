@@ -1,6 +1,7 @@
 Goal steps and estimates (#18). Not a TDD-list feature: tests were written before the implementation,
 run against an empty stub (planGoalSteps returning [], no stepsProposed in the reply), then the code was written.
 Base: origin/main 5de517a. Branch feat/goal-steps.
+Moved from docs/evidence/23-goal-steps, since #94 uses folder 23; the message of b3ee704 still names the old path.
 
 == 2026-12-07 Tests first, before the implementation (stub only, typecheck passes)
 Commit: b3ee704 test: goal steps proposed in chat (#18)
