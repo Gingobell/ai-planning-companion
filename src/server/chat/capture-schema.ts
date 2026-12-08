@@ -255,6 +255,8 @@ export function captureSystemPrompt(): string {
     "If the prompt lists scheduled time blocks or open tasks and the message asks to move, remove or change one of",
     "them, add a planChange naming it by its number; a change to an existing task is never a new item. Resolve days",
     "and times against the current local date. Set statedByUser to true only when the user named the exact change.",
+    "A move-block always has start and end: when the user names no exact time, such as 'to the evening', choose one",
+    "that fits what they asked and set statedByUser to false.",
     "Never change anything the message does not ask about.",
     "When the message adds a goal and names no tasks for it, or the user asks to break down one of the listed active",
     "goals, propose 2 to 5 concrete next steps for that goal in steps, each with your realistic estimate in minutes.",

@@ -11,6 +11,7 @@ import { scopeToUser, type ScopedRepositories } from "@/data/scoped-repositories
 import { createFakeLanguageModel } from "@/llm/fake-language-model";
 import type { GenerateJsonResult } from "@/llm/language-model";
 import { captureMessage, templateReply, type CaptureMessageInput } from "@/server/chat/capture-message";
+import { captureSystemPrompt } from "@/server/chat/capture-schema";
 import type { ReplyFacts } from "@/server/chat/reply-schema";
 import { replySystemPrompt } from "@/server/chat/reply-schema";
 import { undoLastEdit } from "@/server/editing/apply";
@@ -1461,6 +1462,50 @@ describe("captureMessage: editing the plan through conversation (#17)", () => {
     expect(await repos.planEdits.list()).toEqual([]);
     expect(await repos.timeBlocks.get(morning.id)).toMatchObject({ start: morning.start });
     expect(await repos.timeBlocks.get(afternoon.id)).toBeDefined();
+  });
+
+  // Preview review of #93: after Keep as is, the same request must be able to make a new list.
+  it("C2: after Keep as is, asking again lists the changes again", async () => {
+    const both = "Move both of my blocks to the evening.";
+    const moveAfternoon = {
+      action: "move-block",
+      blockIndex: 1,
+      start: local("2026-11-25", "20:00"),
+      end: local("2026-11-25", "22:00"),
+      statedByUser: false,
+    };
+    const moves = () => changes(moveMorningToEvening(false), moveAfternoon);
+    await sendChange("msg-1", both, [moves(), NO_PHRASING]).result;
+    await sendChange("msg-2", "Keep as is", [NO_PHRASING], { proposalId: "msg-1:proposal", reply: "decline" }).result;
+
+    const again = replyOf(await sendChange("msg-3", both, [moves(), NO_PHRASING]).result);
+    expect(again).toContain("once you confirm");
+    expect(await repos.planEdits.get("msg-3:proposal")).toMatchObject({ status: "proposed" });
+  });
+
+  it("C2: a move the model gave no new time for says the change was not understood, and saves nothing", async () => {
+    const { result } = sendChange("msg-1", "Move both of my blocks to the evening.", [
+      changes({ action: "move-block", blockIndex: 0, statedByUser: false }),
+      NO_PHRASING,
+    ]);
+    const reply = replyOf(await result);
+    expect(reply).toContain("I could not tell which change to your plan you meant");
+    expect(reply).not.toContain("I did not find a goal or task");
+    expect(await repos.planEdits.list()).toEqual([]);
+    expect(await repos.timeBlocks.get(morning.id)).toMatchObject({ start: morning.start });
+  });
+
+  it("C2: tells the model every move needs a new start and end, chosen by it when the user named none", () => {
+    expect(captureSystemPrompt()).toContain("A move-block always has start and end");
+  });
+
+  it("says Undo lasts only until the next change, in the template and the reply model's instructions", async () => {
+    const { result } = sendChange("msg-1", "Move the morning lab session to 6 pm.", [
+      changes(moveMorningToEvening()),
+      NO_PHRASING,
+    ]);
+    expect(replyOf(await result)).toContain("You can undo this until your next change.");
+    expect(replySystemPrompt()).toContain("You can undo this until your next change.");
   });
 
   it("explains a change with a conflict and saves nothing", async () => {

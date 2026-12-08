@@ -51,11 +51,13 @@ export interface ReplyFacts {
   questions: ReplyQuestion[];
   // Changes to the saved plan asked for in chat (#17), each worded as done, such as 'Moved "Lab 5" from ... to
   // ...'. planChanged was saved and can be undone; planChangesProposed waits for Apply changes; planChangesRefused
-  // was not saved, with the reason; planKeptAsIs means the user dropped a listed change.
+  // was not saved, with the reason; planKeptAsIs means the user dropped a listed change; planChangeUnclear means
+  // the message asked for a change the app could not read (such as a move with no new time), so nothing changed.
   planChanged?: string[];
   planChangesProposed?: string[];
   planChangesRefused?: { item: string; reason: string }[];
   planKeptAsIs?: boolean;
+  planChangeUnclear?: boolean;
   // Steps the assistant proposed for a goal, each with its own estimate when it made one, such as "1 hour". They
   // wait on the Goals page for the user to accept, edit or reject them (#18).
   stepsProposed?: { goal: string; steps: { title: string; estimate?: string }[] }[];
@@ -99,9 +101,12 @@ export function replySystemPrompt(): string {
     "you can plan by its proposal from now on; change nothing yet. Say each preferencesSaved entry is remembered.",
     "For each contextsSaved entry, say it is noted only through that day and future plans stay as they are. For each",
     "preferencesNotSaved entry, say it was not saved because the user removed or corrected it before.",
-    "Say each planChanged entry was done and can be undone. Present planChangesProposed as a list the user can",
-    "apply or keep as is, and say nothing changed yet. For each planChangesRefused entry, say that item was not",
-    "changed and give its reason. When planKeptAsIs is true, say the plan was kept as it is.",
+    "Say each planChanged entry was done, then say this sentence in the user's language, addressed to them: 'You",
+    "can undo this until your next change.' Present planChangesProposed as a list the user can apply or keep as is,",
+    "and say nothing changed yet. For each planChangesRefused entry, say that item was not changed and give its",
+    "reason. When planKeptAsIs is true, say the plan was kept as it is. When planChangeUnclear is true, say you could",
+    "not tell which change to the plan the user meant, nothing changed, and ask them to name the session or task and",
+    "the new time.",
     "Present each stepsProposed entry as suggested steps for its goal, giving each step's estimate as your own, such as",
     "'my estimate: 1 hour', then say this sentence in the user's language, addressed to them: 'You can accept,",
     "edit or reject each step on the Goals page; nothing is planned until you accept one.'",

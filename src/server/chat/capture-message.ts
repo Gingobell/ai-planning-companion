@@ -253,9 +253,12 @@ export function templateReply(facts: ReplyFacts): { reply: string; questions: st
     (facts.planChanged ?? []).length === 0 &&
     (facts.planChangesProposed ?? []).length === 0 &&
     (facts.planChangesRefused ?? []).length === 0 &&
-    facts.planKeptAsIs !== true;
+    facts.planKeptAsIs !== true &&
+    facts.planChangeUnclear !== true;
   const confirmations = [
-    ...(items.length === 0 && nothingElse ? ["I did not find a goal or task in that message."] : []),
+    ...(items.length === 0 && nothingElse
+      ? ["I did not find a goal or task, or a change to your plan, in that message."]
+      : []),
     ...(items.length === 0 ? [] : [`Saved ${items.join("; ")}.`]),
     ...(facts.stepsProposed ?? []).map(templateSteps),
     ...facts.deadlinesSet.map(({ task, due, kind }) => `Set the ${kind} of "${task}" to ${due}.`),
@@ -268,12 +271,20 @@ export function templateReply(facts: ReplyFacts): { reply: string; questions: st
     ...(facts.preferencesNotSaved ?? []).map(
       (preference) => `I did not save "${preference}", because you removed or corrected it before.`,
     ),
-    ...((facts.planChanged ?? []).length === 0 ? [] : [`${facts.planChanged?.join("; ")}. You can undo this.`]),
+    ...((facts.planChanged ?? []).length === 0
+      ? []
+      : [`${facts.planChanged?.join("; ")}. You can undo this until your next change.`]),
     ...((facts.planChangesProposed ?? []).length === 0
       ? []
       : [`I can make these changes once you confirm: ${facts.planChangesProposed?.join("; ")}.`]),
     ...(facts.planChangesRefused ?? []).map(({ item, reason }) => `I did not change ${item}. ${reason}`),
     ...(facts.planKeptAsIs === true ? ["OK, I kept your plan as it is."] : []),
+    ...(facts.planChangeUnclear === true
+      ? [
+          "I could not tell which change to your plan you meant, so nothing changed. Name the session or task and " +
+            'the new time, such as "move Tuesday\'s lab to 7 pm".',
+        ]
+      : []),
     ...facts.blocksBooked.map(({ task, when }) => `Booked "${task}" for ${when}.`),
     ...facts.blocksNotBooked.map(({ task, when, reason }) => `I could not book "${task}" for ${when}: ${reason}.`),
     ...facts.noFit.map(templateNoFit),
@@ -574,10 +585,18 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
   // Changes to the saved plan: an answer to a listed change, or the changes this message asks for (#17). They
   // go through the direct editing rules and are saved before the next steps, so a new proposal sees them.
   const changeInput = { repos, userId, messageId, now, timeZone };
+  const extractedChanges = extraction.value.planChanges ?? [];
+  const chatChanges = chatChangesFrom(extractedChanges, planNow, timeZone);
   const planFacts =
     input.changeChoice === undefined
-      ? await applyChatChanges(changeInput, chatChangesFrom(extraction.value.planChanges ?? [], planNow, timeZone))
+      ? await applyChatChanges(changeInput, chatChanges)
       : await answerChatProposal(changeInput, input.changeChoice.proposalId, input.changeChoice.reply);
+  // The model read a change but named no listed item or no new time, so nothing could be planned (preview review).
+  const unreadable =
+    input.changeChoice === undefined &&
+    Object.keys(planFacts).length === 0 &&
+    extractedChanges.length > 0 &&
+    chatChanges.length === 0;
 
   // What comes next for the tasks this message touched (PRD US-06: once a task has a deadline, propose a block).
   const latestTasks = await repos.tasks.list();
@@ -749,6 +768,7 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
     noFit: steps.flatMap((step) => conflictFacts(step, timeZone)),
     questions: asked.map(questionOf),
     ...planFacts,
+    ...(unreadable ? { planChangeUnclear: true } : {}),
     ...(stepsByGoal.size === 0
       ? {}
       : {
