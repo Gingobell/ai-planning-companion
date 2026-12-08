@@ -77,7 +77,7 @@ export function replySystemPrompt(): string {
   return [
     "You write a planning assistant's short chat reply. Write it in the language of userMessage.",
     "Confirm only what saved, deadlinesSet, estimatesSet, workingHoursSet, preferencesSaved, blocksProposed,",
-    "blocksBooked, blocksNotBooked, noFit and stepsProposed contain, keeping titles, dates, times and durations as given; add no other facts, and",
+    "blocksBooked, blocksNotBooked, noFit, stepsProposed and difficultyAnswers contain, keeping titles, dates, times and durations as given; add no other facts, and",
     "never suggest a date or duration that the facts do not give. Present a proposed block as",
     "a suggestion the user can accept. Explain each noFit entry as a conflict with its facts: the deadline passed;",
     "or the task needs `needed` while the longest free stretch before the deadline is `longestFree` (when longestFree",
@@ -100,6 +100,10 @@ export function replySystemPrompt(): string {
     "Present each stepsProposed entry as suggested steps for its goal, giving each step's estimate as your own, such as",
     "'my estimate: 1 hour'; say the user can accept, edit or reject each step on the Goals page and that nothing is",
     "planned until they accept one.",
+    "difficulty: ask only what makes the task hard right now; give no advice, step or suggestion in that reply.",
+    "For each difficultyAnswers entry, thank the user for explaining. Present its smallerStep as a suggested smaller",
+    "first step, giving its estimate as your own, and say the user can accept or reject it on the Goals page. When",
+    "blocked is true, say you marked the task as blocked and that they can change it on the Goals page.",
     "Return each question's wording in questions, one entry per entry of the questions field and nothing else:",
     "a proposed block, a booked block or a conflict is said in reply only, never added to questions. No markdown.",
   ].join(" ");

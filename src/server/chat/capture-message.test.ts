@@ -1555,8 +1555,10 @@ describe("captureMessage: help when the user feels stuck (#19)", () => {
 
   it("H2: the stuck message's saved result does not count the later smaller step as one of its tasks", async () => {
     await askFirst();
-    await send("msg-2", "I don't know where to start.", [explained({ smallerStep: { title: "Write one bullet" } })])
-      .result;
+    await send("msg-2", "I don't know where to start.", [
+      explained({ smallerStep: { title: "Write one bullet" } }),
+      NO_PHRASING,
+    ]).result;
     expect(await send("msg-1", "I'm stuck on my resume.", []).result).toMatchObject({ tasks: [], steps: [] });
   });
 
@@ -1568,7 +1570,7 @@ describe("captureMessage: help when the user feels stuck (#19)", () => {
     ]);
     const outcome = await result;
 
-    expect(await repos.tasks.get(RESUME.id)).toMatchObject({ status: "blocked", version: 1 });
+    expect(await repos.tasks.get(RESUME.id)).toMatchObject({ status: "blocked", version: 2 });
     expect(await repos.progressReports.list()).toEqual([
       expect.objectContaining({
         id: `${QUESTION}:report`,
