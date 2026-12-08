@@ -61,13 +61,13 @@ export function QuestionAnswers({
   questions,
   blocks = [],
   planChanges,
-  canUndo = false,
+  undo: undoState,
 }: {
   questions: AskedQuestion[];
   blocks?: ProposedBlock[];
   planChanges?: ProposedPlanChanges;
-  // The reply made a change at once, which the user can undo (PRD Section 6 "Plan changes").
-  canUndo?: boolean;
+  // The reply made a change at once, which the user can undo (PRD Section 6 "Plan changes"), or already did.
+  undo?: "available" | "done";
 }) {
   const [error, setError] = useState<string | null>(null);
   const [undone, setUndone] = useState(false);
@@ -301,8 +301,8 @@ export function QuestionAnswers({
           </div>
         </section>
       )}
-      {canUndo &&
-        (undone ? (
+      {undoState !== undefined &&
+        (undone || undoState === "done" ? (
           <p className="text-sm text-muted">Undone.</p>
         ) : (
           <div>

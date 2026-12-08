@@ -120,22 +120,31 @@ export function chatChangesFrom(extracted: ExtractedChange[], plan: PlanForPromp
 
 const quoted = (title: string | undefined) => `"${title ?? "Task"}"`;
 
-function describeTaskChange(before: Task, after: Task, timeZone: string): string[] {
+// A saved change reads as done ("Moved"); a listed one waits for Apply changes, so it reads as a step ("Move"),
+// which keeps the reply from calling it done (preview check of #93).
+export type ChangeState = "saved" | "listed";
+const VERBS = {
+  saved: { move: "Moved", remove: "Removed", rename: "Renamed" },
+  listed: { move: "Move", remove: "Remove", rename: "Rename" },
+} as const;
+
+function describeTaskChange(before: Task, after: Task, timeZone: string, state: ChangeState): string[] {
   const name = quoted(before.title);
+  const verb = VERBS[state];
   return [
-    ...(after.title === before.title ? [] : [`Renamed ${name} to ${quoted(after.title)}`]),
+    ...(after.title === before.title ? [] : [`${verb.rename} ${name} to ${quoted(after.title)}`]),
     ...(after.deadline?.at === before.deadline?.at
       ? []
       : [
           after.deadline === undefined
-            ? `Removed the deadline of ${name}`
+            ? `${verb.remove} the deadline of ${name}`
             : `Set the deadline of ${name} to ${describeDeadline(after.deadline.at, timeZone)}`,
         ]),
     ...(after.estimatedMinutes === before.estimatedMinutes
       ? []
       : [
           after.estimatedMinutes === undefined
-            ? `Removed the estimate of ${name}`
+            ? `${verb.remove} the estimate of ${name}`
             : `Set the estimate of ${name} to ${describeMinutes(after.estimatedMinutes)}`,
         ]),
     ...(after.priority === before.priority ? [] : [`Set the priority of ${name} to ${after.priority}`]),
@@ -143,19 +152,27 @@ function describeTaskChange(before: Task, after: Task, timeZone: string): string
 }
 
 // A change as the user reads it, such as 'Moved "Lab 5" from Wed, Nov 25, 9:00 AM to 11:00 AM to ...'.
-export function describeChange(change: EditedRecord, tasks: Task[], timeZone: string): string[] {
+export function describeChange(
+  change: EditedRecord,
+  tasks: Task[],
+  timeZone: string,
+  state: ChangeState = "saved",
+): string[] {
+  const verb = VERBS[state];
   if (change.target === "task") {
     return change.before === undefined || change.after === undefined
       ? []
-      : describeTaskChange(change.before, change.after, timeZone);
+      : describeTaskChange(change.before, change.after, timeZone, state);
   }
   const block = change.before ?? change.after;
   if (block === undefined) return [];
   const name = quoted(tasks.find((task) => task.id === block.taskId)?.title);
   if (change.before === undefined || change.after === undefined) {
-    return [`Removed ${name}, ${describeBlock(block, timeZone)}`];
+    return [`${verb.remove} ${name}, ${describeBlock(block, timeZone)}`];
   }
-  return [`Moved ${name} from ${describeBlock(change.before, timeZone)} to ${describeBlock(change.after, timeZone)}`];
+  return [
+    `${verb.move} ${name} from ${describeBlock(change.before, timeZone)} to ${describeBlock(change.after, timeZone)}`,
+  ];
 }
 
 function describeRefused(refused: RefusedChange, tasks: Task[], timeZone: string) {
@@ -185,8 +202,8 @@ const contextFor = (input: ChatChangeInput, id: Id): EditContext => ({
   newId: () => id,
 });
 
-const describeAll = (changes: EditedRecord[], tasks: Task[], timeZone: string) =>
-  changes.flatMap((change) => describeChange(change, tasks, timeZone));
+const describeAll = (changes: EditedRecord[], tasks: Task[], timeZone: string, state: ChangeState = "saved") =>
+  changes.flatMap((change) => describeChange(change, tasks, timeZone, state));
 
 // A retry of a message whose change was saved before its reply: the saved change is described again, since the
 // model may read the message differently the second time (security review of #17).
@@ -197,7 +214,7 @@ function savedForMessage(edits: PlanEdit[], messageId: Id, tasks: Task[], timeZo
     return applied.status === "applied" ? { planChanged: describeAll(applied.changes, tasks, timeZone) } : {};
   }
   const listed = edits.find((edit) => edit.id === proposalId(messageId) && edit.status === "proposed");
-  if (listed !== undefined) return { planChangesProposed: describeAll(listed.changes, tasks, timeZone) };
+  if (listed !== undefined) return { planChangesProposed: describeAll(listed.changes, tasks, timeZone, "listed") };
   return undefined;
 }
 
@@ -223,13 +240,13 @@ export async function applyChatChanges(input: ChatChangeInput, changes: ChatChan
     refused.length === 0 ? facts : { ...facts, planChangesRefused: refused };
   if (result.planned.length === 0) return withRefused({});
 
-  const described = describeAll(result.planned, tasks, timeZone);
   if (result.needsConfirmation) {
     const saved = await proposeChanges(contextFor(input, proposalId(input.messageId)), result.planned);
     if (saved.status === "error")
       return withRefused({ planChangesRefused: [{ item: "these changes", reason: saved.error }] });
-    return withRefused({ planChangesProposed: described });
+    return withRefused({ planChangesProposed: describeAll(result.planned, tasks, timeZone, "listed") });
   }
+  const described = describeAll(result.planned, tasks, timeZone);
   const saved = await commitPlannedChanges(contextFor(input, editId(input.messageId)), result.planned);
   if (saved.status === "error") {
     return { planChangesRefused: [...refused, { item: described.join("; "), reason: saved.error }] };

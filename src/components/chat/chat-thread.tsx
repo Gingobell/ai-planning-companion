@@ -27,7 +27,7 @@ export async function ChatThread() {
   const asked: AskedQuestion[] = [];
   const blocks: ProposedBlock[] = [];
   let planChanges: ProposedPlanChanges | undefined;
-  let canUndo = false;
+  let undo: "available" | "done" | undefined;
   if (latest?.role === "assistant") {
     // A reply's id is "<message id>:reply"; a change it made or listed is "<message id>:edit" or ":proposal" (#17).
     const messageId = latest.id.replace(/:reply$/u, "");
@@ -38,11 +38,12 @@ export async function ChatThread() {
       current.repos.planEdits.get(editId(messageId)),
       current.repos.planEdits.get(proposalId(messageId)),
     ]);
-    canUndo = edit?.status === "applied";
+    // Kept after Undo, so the reply that made the change still shows it was undone.
+    undo = edit?.status === "applied" ? "available" : edit?.status === "undone" ? "done" : undefined;
     if (list?.status === "proposed") {
       planChanges = {
         id: list.id,
-        items: list.changes.flatMap((change) => describeChange(change, tasks, timeZone)),
+        items: list.changes.flatMap((change) => describeChange(change, tasks, timeZone, "listed")),
       };
     }
     const titleOf = (taskId: string | undefined) => tasks.find((task) => task.id === taskId)?.title ?? "";
@@ -106,9 +107,9 @@ export async function ChatThread() {
           </li>
         ),
       )}
-      {(asked.length > 0 || blocks.length > 0 || planChanges !== undefined || canUndo) && (
+      {(asked.length > 0 || blocks.length > 0 || planChanges !== undefined || undo !== undefined) && (
         <li>
-          <QuestionAnswers questions={asked} blocks={blocks} planChanges={planChanges} canUndo={canUndo} />
+          <QuestionAnswers questions={asked} blocks={blocks} planChanges={planChanges} undo={undo} />
         </li>
       )}
     </ol>

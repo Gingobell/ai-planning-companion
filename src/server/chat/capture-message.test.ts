@@ -1412,7 +1412,11 @@ describe("captureMessage: editing the plan through conversation (#17)", () => {
       changes(moveMorningToEvening(), removeAfternoon),
       NO_PHRASING,
     ]);
-    expect(replyOf(await proposed.result)).toContain("once you confirm");
+    const listed = replyOf(await proposed.result);
+    expect(listed).toContain("once you confirm");
+    // Not made yet, so not worded as done (preview check of #93).
+    expect(listed).toContain('Move "Lab 5 for CS6983" from Wed, Nov 25, 9:00');
+    expect(listed).not.toContain("Moved");
     expect(await repos.timeBlocks.get(morning.id)).toMatchObject({ start: morning.start });
     expect(await repos.timeBlocks.get(afternoon.id)).toBeDefined();
     expect(await repos.planEdits.get("msg-1:proposal")).toMatchObject({ status: "proposed" });
@@ -1516,7 +1520,7 @@ describe("captureMessage: editing the plan through conversation (#17)", () => {
       expect(await repos.timeBlocks.get(morning.id)).toMatchObject({ start: morning.start });
       expect(await repos.planEdits.get("msg-1:edit")).toBeUndefined();
       expect(reply).toContain("once you confirm");
-      expect(reply).toContain('Moved "Lab 5 for CS6983"');
+      expect(reply).toContain('Move "Lab 5 for CS6983"');
     });
   });
 });
