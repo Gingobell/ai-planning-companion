@@ -1450,3 +1450,22 @@ describe("templateReply: proposed steps (#18)", () => {
     );
   });
 });
+
+describe("captureMessage: answering a check-in (#23 R8)", () => {
+  it("marks the day's delivered check-in answered when the user sends a message, even if the reply fails", async () => {
+    await repos.reminders.save({
+      id: "check-in-nine",
+      userId: ALICE,
+      version: 0,
+      kind: "check-in",
+      scheduledFor: "2026-11-24T17:00:00Z",
+      status: "delivered",
+      deliveryKey: "check-in:2026-11-24T09:00",
+    });
+
+    const { run } = capture("The lab went fine, the essay is harder.", { kind: "unavailable" });
+    expect(await run()).toEqual({ kind: "model-unavailable" });
+
+    expect(await repos.reminders.get("check-in-nine")).toMatchObject({ answeredAt: NOW });
+  });
+});
