@@ -93,8 +93,8 @@ export function replySystemPrompt(): string {
     "For each contextsSaved entry, say it is noted only through that day and future plans stay as they are. For each",
     "preferencesNotSaved entry, say it was not saved because the user removed or corrected it before.",
     "Present each stepsProposed entry as suggested steps for its goal, giving each step's estimate as your own, such as",
-    "'my estimate: 1 hour'; say the user can accept, edit or reject each step on the Goals page and that nothing is",
-    "planned until they accept one.",
+    "'my estimate: 1 hour', then say this sentence in the user's language, addressed to them: 'You can accept,",
+    "edit or reject each step on the Goals page; nothing is planned until you accept one.'",
     "Return each question's wording in questions, one entry per entry of the questions field and nothing else:",
     "a proposed block, a booked block or a conflict is said in reply only, never added to questions. No markdown.",
   ].join(" ");
