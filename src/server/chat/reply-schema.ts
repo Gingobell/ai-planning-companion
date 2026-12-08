@@ -52,6 +52,8 @@ export interface ReplyFacts {
   // Steps the assistant proposed for a goal, each with its own estimate when it made one, such as "1 hour". They
   // wait on the Goals page for the user to accept, edit or reject them (#18).
   stepsProposed?: { goal: string; steps: { title: string; estimate?: string }[] }[];
+  // The message answered today's check-in (#23 R8), so the reply thanks the user for the update.
+  checkInAnswered?: boolean;
 }
 
 export const replySchema = z.object({
@@ -95,6 +97,8 @@ export function replySystemPrompt(): string {
     "Present each stepsProposed entry as suggested steps for its goal, giving each step's estimate as your own, such as",
     "'my estimate: 1 hour', then say this sentence in the user's language, addressed to them: 'You can accept,",
     "edit or reject each step on the Goals page; nothing is planned until you accept one.'",
+    "When checkInAnswered is true, the message answers today's check-in: thank the user for the update in one",
+    "short sentence, and never say that nothing was found or saved.",
     "Return each question's wording in questions, one entry per entry of the questions field and nothing else:",
     "a proposed block, a booked block or a conflict is said in reply only, never added to questions. No markdown.",
   ].join(" ");

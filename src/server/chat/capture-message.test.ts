@@ -11,6 +11,7 @@ import { scopeToUser, type ScopedRepositories } from "@/data/scoped-repositories
 import { createFakeLanguageModel } from "@/llm/fake-language-model";
 import type { GenerateJsonResult } from "@/llm/language-model";
 import { captureMessage, templateReply, type CaptureMessageInput } from "@/server/chat/capture-message";
+import { captureSystemPrompt } from "@/server/chat/capture-schema";
 import type { ReplyFacts } from "@/server/chat/reply-schema";
 import { replySystemPrompt } from "@/server/chat/reply-schema";
 
@@ -1467,5 +1468,31 @@ describe("captureMessage: answering a check-in (#23 R8)", () => {
     expect(await run()).toEqual({ kind: "model-unavailable" });
 
     expect(await repos.reminders.get("check-in-nine")).toMatchObject({ answeredAt: NOW });
+  });
+
+  // Preview check of #99: a progress reply to the check-in was saved as a new task.
+  it("thanks the user for an update that answers the check-in, instead of saying nothing was found", async () => {
+    await repos.reminders.save({
+      id: "check-in-nine",
+      userId: ALICE,
+      version: 0,
+      kind: "check-in",
+      scheduledFor: "2026-11-24T17:00:00Z",
+      status: "delivered",
+      deliveryKey: "check-in:2026-11-24T09:00",
+    });
+
+    const { run, requests } = capture("The intro is done, the examples are taking longer.", extracted(), NO_PHRASING);
+    const result = await run();
+
+    const reply = result.kind === "captured" ? result.reply : "";
+    expect(reply).toContain("Thanks for the update.");
+    expect(reply).not.toContain("I did not find a goal or task");
+    expect(JSON.parse(requests[1]?.prompt ?? "{}")).toMatchObject({ checkInAnswered: true });
+  });
+
+  it("tells the extraction model that an update on existing work is not a new task", () => {
+    expect(captureSystemPrompt()).toContain("An update on work the user already planned");
+    expect(replySystemPrompt()).toContain("checkInAnswered");
   });
 });

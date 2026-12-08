@@ -246,10 +246,12 @@ export function templateReply(facts: ReplyFacts): { reply: string; questions: st
     (facts.contextsSaved ?? []).length === 0 &&
     (facts.preferencesNotSaved ?? []).length === 0 &&
     (facts.stepsProposed ?? []).length === 0 &&
+    facts.checkInAnswered !== true &&
     facts.noFit.length === 0 &&
     facts.questions.length === 0;
   const confirmations = [
     ...(items.length === 0 && nothingElse ? ["I did not find a goal or task in that message."] : []),
+    ...(facts.checkInAnswered === true ? ["Thanks for the update."] : []),
     ...(items.length === 0 ? [] : [`Saved ${items.join("; ")}.`]),
     ...(facts.stepsProposed ?? []).map(templateSteps),
     ...facts.deadlinesSet.map(({ task, due, kind }) => `Set the ${kind} of "${task}" to ${due}.`),
@@ -353,7 +355,7 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
   });
   if (!isKept(saved)) return { kind: "save-failed" };
   // Any message the user sends answers the day's delivered check-ins, even if the reply then fails (#23 R8).
-  await markCheckInsAnswered({ repos, now, timeZone });
+  const checkInAnswered = (await markCheckInsAnswered({ repos, now, timeZone })) > 0;
 
   const tasksBefore = await repos.tasks.list();
   const titleOf = (taskId: Id | undefined, tasks: Task[]) => tasks.find((task) => task.id === taskId)?.title ?? "";
@@ -727,6 +729,7 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
       : {
           stepsProposed: [...stepsByGoal].map(([goalId, proposed]) => ({ goal: goalTitle(goalId), steps: proposed })),
         }),
+    ...(checkInAnswered ? { checkInAnswered: true } : {}),
   };
   const phrased = await phraseReply(model, facts);
 

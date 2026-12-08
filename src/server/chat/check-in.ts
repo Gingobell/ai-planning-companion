@@ -125,8 +125,8 @@ export async function postDeliveredCheckIns(
 }
 
 // The user's message answers the check-ins delivered earlier that chat day (#23 R8). The first answer time is
-// kept; a save that conflicts means another message marked it first.
-export async function markCheckInsAnswered(context: Omit<CheckInContext, "userId" | "model">): Promise<void> {
+// kept; a save that conflicts means another message marked it first. Returns how many this message answered.
+export async function markCheckInsAnswered(context: Omit<CheckInContext, "userId" | "model">): Promise<number> {
   const { repos, now, timeZone } = context;
   const today = localDate(now, timeZone);
   const answered = (await repos.reminders.list()).filter(
@@ -137,5 +137,6 @@ export async function markCheckInsAnswered(context: Omit<CheckInContext, "userId
       Temporal.Instant.compare(Temporal.Instant.from(reminder.scheduledFor), Temporal.Instant.from(now)) <= 0 &&
       localDate(reminder.scheduledFor, timeZone) === today,
   );
-  await Promise.all(answered.map((reminder) => repos.reminders.save({ ...reminder, answeredAt: now })));
+  const saved = await Promise.all(answered.map((reminder) => repos.reminders.save({ ...reminder, answeredAt: now })));
+  return saved.filter((result) => result.kind === "saved").length;
 }

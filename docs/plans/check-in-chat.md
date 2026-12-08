@@ -7,7 +7,7 @@
 ## Acceptance criteria
 
 - **R7 Check-in message.** A delivered check-in adds one assistant message to today's chat that names today's accepted blocks, earliest first, with their local times, and invites an update on progress, anything that is hard, or changes to the plan. With nothing planned it says so and still invites an update. Proposed blocks, other days and canceled tasks are left out. A retry or a second tab adds nothing. A check-in from an earlier day (the app was closed all day) adds no message, since earlier chats are not continued; it stays in the Due list.
-- **R8 Answered.** The user's next message that chat day, typed or a button press, marks the day's delivered check-ins answered (`answeredAt`), even if the reply then fails. Pending check-ins, ones from another day or scheduled after the message are not marked, and a later message keeps the first answer time.
+- **R8 Answered.** The user's next message that chat day, typed or a button press, marks the day's delivered check-ins answered (`answeredAt`), even if the reply then fails. Pending check-ins, ones from another day or scheduled after the message are not marked, and a later message keeps the first answer time. The reply thanks the user for the update, and the extraction prompt says an update on planned work is not a new goal or task (the preview check saved a progress reply as a new task before this rule).
 
 ## Design
 
