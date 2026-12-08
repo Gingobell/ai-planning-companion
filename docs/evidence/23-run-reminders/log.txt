@@ -1,0 +1,37 @@
+Evidence for running reminders and check-ins (#23), plan docs/plans/run-reminders.md. #23 is not in the TDD feature list; tests are still written first.
+=== R1-R4, R6 red ===
+Time: 2026-12-07 23:10 PST
+Base commit: 5de517a
+$ npx vitest run
+     22|
+ ❯ delivered src/server/reminders/deliver.test.ts:66:24
+ ❯ src/server/reminders/deliver.test.ts:107:23
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/13]⎯
+ FAIL  src/server/reminders/deliver.test.ts > unanswered check-ins (R4) > adds no reminder or message after a check-in and leaves it unanswered
+Error: not implemented
+ ❯ deliverDueReminders src/server/reminders/deliver.ts:20:9
+     18| export async function deliverDueReminders(context: ApplyContext): Prom…
+     19|   void context;
+     20|   throw new Error("not implemented");
+       |         ^
+     21| }
+     22|
+ ❯ delivered src/server/reminders/deliver.test.ts:66:24
+ ❯ src/server/reminders/deliver.test.ts:115:11
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/13]⎯
+ FAIL  src/server/reminders/deliver.test.ts > account isolation (R6) > never delivers another account's reminders
+Error: not implemented
+ ❯ deliverDueReminders src/server/reminders/deliver.ts:20:9
+     18| export async function deliverDueReminders(context: ApplyContext): Prom…
+     19|   void context;
+     20|   throw new Error("not implemented");
+       |         ^
+     21| }
+     22|
+ ❯ delivered src/server/reminders/deliver.test.ts:66:24
+ ❯ src/server/reminders/deliver.test.ts:129:11
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/13]⎯
+ Test Files  2 failed | 45 passed (47)
+      Tests  13 failed | 526 passed (539)
+exit code: 1
+

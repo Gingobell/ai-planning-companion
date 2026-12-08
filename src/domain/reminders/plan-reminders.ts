@@ -82,7 +82,7 @@ function minuteOfDay(time: Temporal.PlainTime): number {
 }
 
 // Quiet hours are a local window that may cross midnight; the end itself is outside it.
-function isInQuietHours(at: Temporal.Instant, user: User): boolean {
+export function isInQuietHours(at: Temporal.Instant, user: User): boolean {
   if (user.quietHours === undefined) return false;
   const minute = minuteOfDay(at.toZonedDateTimeISO(user.timeZone).toPlainTime());
   const start = minuteOfDay(Temporal.PlainTime.from(user.quietHours.start));
@@ -91,7 +91,7 @@ function isInQuietHours(at: Temporal.Instant, user: User): boolean {
 }
 
 // A pause without an end lasts until the user resumes reminders.
-function isPaused(at: Temporal.Instant, user: User): boolean {
+export function isPaused(at: Temporal.Instant, user: User): boolean {
   const pause = user.remindersPause;
   if (pause === undefined) return false;
   return pause.until === undefined || isBefore(at, Temporal.Instant.from(pause.until));
