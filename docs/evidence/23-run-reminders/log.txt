@@ -45,3 +45,38 @@ $ npx vitest run
       Tests  539 passed (539)
 exit code: 0
 
+=== R5 recent reminders red (found in the preview check: a check-in delivered just before the browser closed was gone after reopening) ===
+Time: 2026-12-07 23:33 PST
+Base commit: 4e3dfe0
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ ❯ src/server/reminders/deliver.test.ts (10 tests | 1 failed) 58ms
+     × returns reminders delivered in the last 12 hours on later calls, without notifying again 5ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  src/server/reminders/deliver.test.ts > still listed after a reload (R5) > returns reminders delivered in the last 12 hours on later calls, without notifying again
+AssertionError: expected [] to deeply equal [ [ 'Daily check-in', false ], …(1) ]
+- Expected
++ Received
+- [
+-   [
+-     "Daily check-in",
+-     false,
+-   ],
+-   [
+-     "Write the essay",
+-     false,
+-   ],
+- ]
++ []
+ ❯ src/server/reminders/deliver.test.ts:120:77
+    118|     expect(later).toMatchObject({ status: "delivered", delivered: [] }…
+    119|     if (later.status !== "delivered") return;
+    120|     expect(later.recent.map((entry) => [entry.title, entry.notify]).so…
+       |                                                                             ^
+    121|       ["Daily check-in", false],
+    122|       ["Write the essay", false],
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+ Test Files  1 failed | 46 passed (47)
+      Tests  1 failed | 540 passed (541)
+exit code: 1
+

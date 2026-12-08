@@ -111,6 +111,21 @@ describe("once only (R2)", () => {
   });
 });
 
+describe("still listed after a reload (R5)", () => {
+  it("returns reminders delivered in the last 12 hours on later calls, without notifying again", async () => {
+    await delivered(NINE);
+    const later = await deliverDueReminders(at("2026-12-08T17:30:00Z"));
+    expect(later).toMatchObject({ status: "delivered", delivered: [] });
+    if (later.status !== "delivered") return;
+    expect(later.recent.map((entry) => [entry.title, entry.notify]).sort()).toEqual([
+      ["Daily check-in", false],
+      ["Write the essay", false],
+    ]);
+    const nextDay = await deliverDueReminders(at("2026-12-09T05:01:00Z"));
+    expect(nextDay).toMatchObject({ status: "delivered", recent: [] });
+  });
+});
+
 describe("late reminders (R3)", () => {
   it("lists reminders found two hours late without a notification", async () => {
     const due = await delivered("2026-12-08T19:00:00Z");
