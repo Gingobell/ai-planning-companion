@@ -66,7 +66,7 @@ Status values: **Done**, **Configured** (set up, real usage evidence still neede
 
 | Requirement | Status | Evidence or next step |
 | --- | --- | --- |
-| Clear README with a Mermaid architecture diagram | Partial | Architecture diagram in the [README](../../README.md) (#29); the reminder runner (#23) and the Mac companion (#39) are drawn as planned until they ship |
+| Clear README with a Mermaid architecture diagram | Done | Architecture diagram in the [README](../../README.md) (#29), with reminder delivery (#23) and the Mac companion (#39) drawn as built |
 | Pair-written technical blog post (Medium, dev.to or similar) | Not started | |
 | 5 to 10 minute demo video covering the app and the Claude Code workflow | Not started | |
 | Individual 500-word reflection per partner | Not started | Each partner writes their own |

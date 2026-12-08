@@ -40,7 +40,7 @@ flowchart TB
 
   subgraph clients[Clients]
     web["Web app in the browser<br/>Chat, Today, Week, Goals, Preferences"]
-    mac["Mac companion, Electron<br/>shortcut opens a small window<br/>with the web chat (planned, #39)"]
+    mac["Mac companion, Electron, in desktop/<br/>shortcut opens a small window<br/>with the web chat"]
   end
 
   subgraph vercel["Next.js app on Vercel"]
@@ -52,7 +52,7 @@ flowchart TB
     llm["LanguageModel adapter<br/>src/llm, answers checked with zod"]
     data["Data layer, Drizzle<br/>src/data/postgres"]
     authApi["Auth API route<br/>src/app/api/auth"]
-    runner["Reminder and check-in runner<br/>(planned, #23)"]
+    runner["Reminder and check-in delivery<br/>src/server/reminders, run every minute<br/>while the app is open"]
   end
 
   gemini[("Google Gemini API")]
@@ -60,27 +60,25 @@ flowchart TB
   neonAuth[("Neon Auth<br/>users in the neon_auth schema")]
 
   user --> web
-  user -.-> mac
-  mac -. loads .-> web
+  user --> mac
+  mac -- loads --> web
   web --> proxy --> pages
   web -- sign in --> authApi --> neonAuth
   pages --> actions
   actions --> domain
   actions --> session --> data --> neon
   actions --> llm --> gemini
-  runner -.-> domain
-  runner -.-> data
-  runner -. check-ins in chat .-> web
+  web -- every minute --> runner
+  runner --> domain
+  runner -- words check-ins --> llm
+  runner -- check-ins in chat --> data
   neonAuth --- neon
-
-  classDef planned stroke-dasharray: 5 5
-  class mac,runner planned
 ```
 
 - A chat message goes from the web app to a server action, which asks Gemini through the adapter to read it, passes what Gemini proposes through the domain rules, and saves the result through the data layer. Gemini only proposes; the rules decide what is saved.
 - The domain rules never call out to the database, the model or the framework, so arrows only point into them.
 - Every read and write goes through `getCurrentUser()`, whose repositories only reach the signed-in user's records.
-- Dashed parts are planned and not deployed yet. Each preview deploy gets its own Neon database branch; production deploys from `main`.
+- Reminders and check-ins run while the app is open: every minute the open page asks the server for what is due, and a delivered check-in is saved as a message in today's chat. Each preview deploy gets its own Neon database branch; production deploys from `main`.
 
 ## Homework 4
 
