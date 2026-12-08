@@ -1,4 +1,5 @@
 import type { Deadline, Goal, Id, ProgressReport, ProgressReportKind, Task, TaskStatus } from "@/domain/records";
+import { Temporal } from "temporal-polyfill";
 import type { SaveResult } from "@/domain/repositories";
 import { goalProgress, confirmGoalCompleted, type GoalProgress } from "@/domain/progress/goal-progress";
 import { applyProgressReport, correctTaskStatus, type ProgressResult } from "@/domain/progress/task-progress";
@@ -140,20 +141,29 @@ export function goalsView(goals: Goal[], tasks: Task[]): GoalsView {
   };
 }
 
-// Stub for the red step.
+const EMPTY_CATEGORY = "Give the category a name.";
+
+// Categories are suggestions the user can change (PRD US-01). Same version check as every other action here.
 export async function changeGoalCategory(
   context: ApplyContext,
   shown: ShownRecord,
   category: string,
 ): Promise<ApplyResult> {
-  void context;
-  void shown;
-  void category;
-  throw new Error("not implemented");
+  const name = category.trim();
+  if (name === "") return error(EMPTY_CATEGORY);
+  const goal = await context.repos.goals.get(shown.id);
+  if (goal === undefined) return error(NOT_FOUND);
+  if (goal.version !== shown.version) return error(CHANGED);
+  if (goal.category === name) return saved;
+  return isSaved(await context.repos.goals.save({ ...goal, category: name })) ? saved : error(NOT_SAVED);
 }
 
+// A deadline as the page shows it, in the user's time zone. An agreed date is called a target date, so the
+// user can tell it from an external deadline (PRD Section 6).
 export function deadlineText(deadline: Deadline | undefined, timeZone: string): string {
-  void deadline;
-  void timeZone;
-  throw new Error("not implemented");
+  if (deadline === undefined) return "No deadline";
+  const when = Temporal.Instant.from(deadline.at)
+    .toZonedDateTimeISO(timeZone)
+    .toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return `${deadline.source === "external" ? "Due" : "Target date"} ${when}`;
 }
