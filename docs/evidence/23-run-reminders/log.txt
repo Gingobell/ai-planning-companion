@@ -35,3 +35,13 @@ Error: not implemented
       Tests  13 failed | 526 passed (539)
 exit code: 1
 
+Note: the first R1 test also asserted that every saved reminder was delivered; check-ins of the next days in the 7-day horizon stay pending, so the assertion now covers the two reminders due at 09:00 only.
+=== R1-R4, R6 green ===
+Time: 2026-12-07 23:13 PST
+Base commit: 3584297
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  47 passed (47)
+      Tests  539 passed (539)
+exit code: 0
+

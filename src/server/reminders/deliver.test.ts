@@ -75,7 +75,9 @@ describe("delivering due reminders (R1)", () => {
       ["check-in", "Daily check-in", true],
       ["task", "Write the essay", true],
     ]);
-    expect((await repos.reminders.list()).every((reminder) => reminder.status === "delivered")).toBe(true);
+    // Check-ins of the next days in the 7-day horizon stay pending.
+    const dueAtNine = (await repos.reminders.list()).filter((reminder) => reminder.scheduledFor <= NINE);
+    expect(dueAtNine.map((reminder) => reminder.status)).toEqual(["delivered", "delivered"]);
   });
 
   it("delivers nothing before 09:00", async () => {

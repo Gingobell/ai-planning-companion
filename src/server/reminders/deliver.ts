@@ -1,5 +1,6 @@
-import type { Id } from "@/domain/records";
-import type { ApplyContext } from "@/server/preferences/apply";
+import type { Id, Reminder, Task } from "@/domain/records";
+import { dueReminders } from "@/domain/reminders/due-reminders";
+import { replanReminders, type ApplyContext } from "@/server/preferences/apply";
 
 // Delivers the reminders and check-ins that are due (#23). The open app calls this once a minute, since
 // Vercel Hobby cannot run a job every minute (docs/plans/run-reminders.md).
@@ -15,7 +16,34 @@ export interface DeliveredReminder {
 export type DeliveryResult =
   { status: "delivered"; delivered: DeliveredReminder[] } | { status: "error"; error: string };
 
+const NOT_LOADED = "Reminders could not be checked. They will be checked again in a minute.";
+
+const titleOf = (reminder: Reminder, tasks: Task[]) =>
+  reminder.kind === "check-in"
+    ? "Daily check-in"
+    : (tasks.find((task) => task.id === reminder.taskId)?.title ?? "Planned work");
+
+// Replans first, so a pause or a task closed since the last plan is respected, then marks each due reminder
+// delivered at the version it was read. A save that conflicts means another tab delivered it first, so it is
+// left out and never shown twice.
 export async function deliverDueReminders(context: ApplyContext): Promise<DeliveryResult> {
-  void context;
-  throw new Error("not implemented");
+  const { repos, now } = context;
+  const user = await repos.user.get();
+  if (user === undefined) return { status: "error", error: NOT_LOADED };
+  const replanned = await replanReminders(context, user);
+  if (replanned.status === "error") return { status: "error", error: NOT_LOADED };
+  const [reminders, tasks] = await Promise.all([repos.reminders.list(), repos.tasks.list()]);
+  const delivered: DeliveredReminder[] = [];
+  for (const { reminder, notify } of dueReminders({ now, user, reminders })) {
+    const result = await repos.reminders.save({ ...reminder, status: "delivered" });
+    if (result.kind !== "saved") continue;
+    delivered.push({
+      id: reminder.id,
+      kind: reminder.kind,
+      title: titleOf(reminder, tasks),
+      scheduledFor: reminder.scheduledFor,
+      notify,
+    });
+  }
+  return { status: "delivered", delivered };
 }
