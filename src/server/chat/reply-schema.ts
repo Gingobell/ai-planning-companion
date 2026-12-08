@@ -49,6 +49,9 @@ export interface ReplyFacts {
   // the facts that explain why and what the user may choose instead. The deadline itself never changes.
   noFit: NoFit[];
   questions: ReplyQuestion[];
+  // Steps the assistant proposed for a goal, each with its own estimate when it made one, such as "1 hour". They
+  // wait on the Goals page for the user to accept, edit or reject them (#18).
+  stepsProposed?: { goal: string; steps: { title: string; estimate?: string }[] }[];
 }
 
 export const replySchema = z.object({

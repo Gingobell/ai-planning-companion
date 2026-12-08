@@ -62,7 +62,7 @@ export interface CaptureMessageInput {
 }
 
 export type CaptureMessageResult =
-  | { kind: "captured"; goals: Goal[]; tasks: Task[]; reply: string }
+  | { kind: "captured"; goals: Goal[]; tasks: Task[]; steps: Task[]; reply: string }
   | { kind: "model-unavailable" }
   | { kind: "model-invalid-output" }
   | { kind: "save-failed" }
@@ -301,7 +301,7 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
   if (finished !== undefined) {
     const goals = fromMessage(await repos.goals.list(), messageId);
     const tasks = fromMessage(await repos.tasks.list(), messageId);
-    return { kind: "captured", goals, tasks, reply: finished.text };
+    return { kind: "captured", goals, tasks, steps: [], reply: finished.text };
   }
 
   // Questions created by an earlier attempt at this same message are not shown as questions to answer.
@@ -698,5 +698,5 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
     createdAt: replyAt,
   });
   if (!isKept(replySaved)) return { kind: "save-failed" };
-  return { kind: "captured", goals, tasks, reply: phrased.reply };
+  return { kind: "captured", goals, tasks, steps: [], reply: phrased.reply };
 }
