@@ -173,6 +173,32 @@ export const captureExtractionSchema = z.object({
     )
     .optional()
     .describe("Only the open questions this message clearly replies to; empty if it only mentions new items"),
+  steps: z
+    .array(
+      z.object({
+        goalIndex: z
+          .number()
+          .int()
+          .min(0)
+          .optional()
+          .describe("Index in items of the goal from this message that the step serves"),
+        existingGoalIndex: z
+          .number()
+          .int()
+          .min(0)
+          .optional()
+          .describe("Number of the active goal the user asked to break down, from the prompt's list"),
+        title: z.string().min(1).describe("One concrete step, short, in the user's own language"),
+        minutes: z
+          .number()
+          .int()
+          .min(1)
+          .optional()
+          .describe("Your realistic estimate of how long the step takes, in minutes"),
+      }),
+    )
+    .optional()
+    .describe("Concrete next steps you propose for a goal, for the user to review; empty if none"),
   preferences: z
     .array(preferenceProposal)
     .optional()
@@ -230,6 +256,9 @@ export function captureSystemPrompt(): string {
     "them, add a planChange naming it by its number; a change to an existing task is never a new item. Resolve days",
     "and times against the current local date. Set statedByUser to true only when the user named the exact change.",
     "Never change anything the message does not ask about.",
+    "When the message adds a goal and names no tasks for it, or the user asks to break down one of the listed active",
+    "goals, propose 2 to 5 concrete next steps for that goal in steps, each with your realistic estimate in minutes.",
+    "Steps are suggestions the user reviews: never put them in items and never give them a deadline.",
   ].join(" ");
 }
 
@@ -269,13 +298,16 @@ export function capturePrompt(
   timeZone: string,
   openQuestions: OpenQuestionPrompt[] = [],
   preferences: string[] = [],
+  // Titles of the user's active goals, which steps may be proposed for (#18).
+  goals: string[] = [],
   plan: { blocks: string[]; tasks: string[] } = { blocks: [], tasks: [] },
 ): string {
   const numbered = (lines: string[]) => lines.map((line, index) => `${index}. ${line}`).join("\n");
   const section = (title: string, lines: string[]) => (lines.length === 0 ? "" : `\n${title}:\n${numbered(lines)}`);
   const questions = section("Open questions", openQuestions.map(questionLine));
   const confirmed = section("Confirmed preferences", preferences);
+  const active = section("Active goals", goals);
   const blocks = section("Scheduled time blocks", plan.blocks);
   const tasks = section("Open tasks", plan.tasks);
-  return `Current local date and time: ${localNow} (${timeZone}).${questions}${confirmed}${blocks}${tasks}\nMessage: ${text}`;
+  return `Current local date and time: ${localNow} (${timeZone}).${questions}${confirmed}${active}${blocks}${tasks}\nMessage: ${text}`;
 }

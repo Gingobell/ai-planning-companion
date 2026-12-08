@@ -151,7 +151,7 @@ The assistant distinguishes facts supplied by the user, estimates, and suggestio
 
 If an AI request or save fails, the application preserves the user's input and existing plan, explains the failure, and allows retry. It reports success only after saving, and a retry never creates duplicate tasks.
 
-Daily check-ins and reminders follow the user's timezone and notification settings. If notification delivery is unavailable, for example because permission was denied, the application says so and due items remain visible in the app.
+Daily check-ins and reminders follow the user's timezone and notification settings. If notification delivery is unavailable, for example because permission was denied, the application says so and due items remain visible in the app. Reminders and check-ins are delivered while the web app or the Mac companion is open; anything that came due while both were closed is listed, without a notification, when the app opens again.
 
 ### Quality requirements
 
@@ -169,7 +169,7 @@ Daily check-ins and reminders follow the user's timezone and notification settin
 | Authentication | Managed authentication with Neon Auth |
 | AI | Google Gemini API for clarification, task breakdown and planning suggestions, behind a provider-neutral interface. The free tier is used; Google may use chat content to improve its products, and users are told so at sign-up |
 | Mac companion | Electron shell for the global shortcut, small chat window and notifications |
-| Reminders | Scheduled processing connected to saved plans and user settings; delivery service to be selected |
+| Reminders | The open app checks for due reminders once a minute and shows browser notifications; no separate delivery service |
 
 The Mac companion and web application share one backend. The assistant receives relevant saved context and proposes changes; the application checks permissions, times and conflicts before saving them. Saved records, not conversation history, are the source of truth for current tasks and plans.
 

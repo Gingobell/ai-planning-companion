@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { ExtractedItem } from "@/domain/capture/plan-capture";
 import type { Preference, Task, TimeBlock } from "@/domain/records";
 import type { DeadlineAnswer } from "@/domain/clarification/deadline-questions";
+import { editTask } from "@/domain/editing/edit-task";
 import { createPostgresRepositories } from "@/data/postgres/repositories";
 import { createTestDb } from "@/data/postgres/test-db";
 import { ALICE, BOB, makeUser } from "@/data/repository-contract";
@@ -1522,5 +1523,156 @@ describe("captureMessage: editing the plan through conversation (#17)", () => {
       expect(reply).toContain("once you confirm");
       expect(reply).toContain('Move "Lab 5 for CS6983"');
     });
+  });
+});
+
+describe("captureMessage: steps for a goal (#18)", () => {
+  const internship: ExtractedItem = { kind: "goal", title: "Land a summer internship", category: "Career" };
+  const GOAL_ID = "msg-1:goal:0";
+  const steps = [
+    { goalIndex: 0, title: "Update the resume", minutes: 60 },
+    { goalIndex: 0, title: "Apply to five companies" },
+  ];
+  const withSteps = (items: ExtractedItem[], proposed: unknown[]): GenerateJsonResult => ({
+    kind: "ok",
+    value: { items, steps: proposed },
+  });
+  const stepsOf = async (goalId: string) => (await repos.tasks.list()).filter((task) => task.goalId === goalId);
+  const isReplyCall = (request: { system: string }) => request.system === replySystemPrompt();
+
+  it("S1: saves the steps as proposed tasks under the new goal, and a retry saves no second copy", async () => {
+    const { run } = capture("I want to land a summer internship.", withSteps([internship], steps), NO_PHRASING);
+    const result = await run();
+
+    const saved = await stepsOf(GOAL_ID);
+    expect(saved.map(({ title, acceptance }) => [title, acceptance])).toEqual([
+      ["Update the resume", "proposed"],
+      ["Apply to five companies", "proposed"],
+    ]);
+    expect(result).toMatchObject({ kind: "captured", tasks: [] });
+    expect(result.kind === "captured" && result.steps.map((task) => task.title)).toEqual([
+      "Update the resume",
+      "Apply to five companies",
+    ]);
+
+    await run();
+    expect(await stepsOf(GOAL_ID)).toHaveLength(2);
+  });
+
+  it("S2: lists only active goals for the model and links steps to the one the user asks about", async () => {
+    const active = { id: "goal-run", userId: ALICE, version: 0, title: "Run a half marathon", category: "Health" };
+    await repos.goals.save({ ...active, horizon: "long", status: "active" });
+    await repos.goals.save({ ...active, id: "goal-old", title: "Learn Rust", horizon: "long", status: "completed" });
+
+    const { run, requests } = capture(
+      "Can you break down my half marathon goal?",
+      withSteps([], [{ existingGoalIndex: 0, title: "Run 5 km twice a week", minutes: 45 }]),
+      NO_PHRASING,
+    );
+    const result = await run();
+
+    expect(requests[0]?.prompt).toContain("Run a half marathon");
+    expect(requests[0]?.prompt).not.toContain("Learn Rust");
+    expect(await stepsOf("goal-run")).toEqual([
+      expect.objectContaining({ title: "Run 5 km twice a week", category: "Health", acceptance: "proposed" }),
+    ]);
+    expect(result.kind === "captured" && result.reply).not.toContain("I did not find a goal or task");
+  });
+
+  it("S3: a step gets no deadline, no question and no time block, even when working hours are known", async () => {
+    const user = await repos.user.get();
+    if (user === undefined) throw new Error("user missing");
+    const weekdays = { start: "09:00", end: "17:00" };
+    await repos.user.save({ ...user, availability: { 1: [weekdays], 2: [weekdays], 3: [weekdays] } });
+
+    await capture("I want to land a summer internship.", withSteps([internship], steps), NO_PHRASING).run();
+
+    const stepIds = (await stepsOf(GOAL_ID)).map((task) => task.id);
+    expect(stepIds).toHaveLength(2);
+    for (const task of await stepsOf(GOAL_ID)) expect(task).not.toHaveProperty("deadline");
+    const questions = await repos.openQuestions.list();
+    expect(questions.filter((question) => stepIds.includes(question.taskId ?? ""))).toEqual([]);
+    expect(await repos.timeBlocks.list()).toEqual([]);
+  });
+
+  it("S4: estimates stay the assistant's and the reply calls them its own", async () => {
+    const { run, requests } = capture(
+      "I want to land a summer internship.",
+      withSteps([internship], steps),
+      NO_PHRASING,
+    );
+    const result = await run();
+
+    expect(await stepsOf(GOAL_ID)).toContainEqual(
+      expect.objectContaining({ title: "Update the resume", estimatedMinutes: 60, estimateSource: "assistant" }),
+    );
+    const replyRequest = requests.find(isReplyCall);
+    const facts = JSON.parse(replyRequest?.prompt ?? "{}") as ReplyFacts;
+    expect(facts.stepsProposed).toEqual([
+      {
+        goal: "Land a summer internship",
+        steps: [{ title: "Update the resume", estimate: "1 hour" }, { title: "Apply to five companies" }],
+      },
+    ]);
+    const reply = result.kind === "captured" ? result.reply : "";
+    expect(reply).toContain('"Update the resume" (my estimate: 1 hour)');
+    expect(reply).toContain("accept, edit or reject");
+  });
+
+  it("S5: a proposed step can be renamed and re-estimated by the edit rules, and removed without leftovers", async () => {
+    await capture("I want to land a summer internship.", withSteps([internship], steps), NO_PHRASING).run();
+    const [first] = await stepsOf(GOAL_ID);
+    if (first === undefined) throw new Error("step missing");
+
+    const edited = editTask({
+      task: first,
+      change: { title: "Update my resume", estimatedMinutes: 90 },
+      blocks: [],
+      goals: await repos.goals.list(),
+      now: NOW,
+    });
+    expect(edited).toMatchObject({
+      kind: "edited",
+      task: { title: "Update my resume", estimatedMinutes: 90, estimateSource: "user", acceptance: "proposed" },
+    });
+
+    expect(await repos.tasks.remove(first.id, first.version)).toBe(true);
+    const pointsAtStep = (record: { taskId?: string }) => record.taskId === first.id;
+    expect((await repos.openQuestions.list()).filter(pointsAtStep)).toEqual([]);
+    expect((await repos.timeBlocks.list()).filter(pointsAtStep)).toEqual([]);
+    expect((await repos.reminders.list()).filter(pointsAtStep)).toEqual([]);
+  });
+});
+
+describe("templateReply: proposed steps (#18)", () => {
+  const facts: ReplyFacts = {
+    userMessage: "Break down my half marathon goal",
+    saved: { goals: [], tasks: [] },
+    deadlinesSet: [],
+    estimatesSet: [],
+    blocksProposed: [],
+    blocksBooked: [],
+    blocksNotBooked: [],
+    noFit: [],
+    questions: [],
+    stepsProposed: [{ goal: "Run a half marathon", steps: [{ title: "Run 5 km", estimate: "45 minutes" }] }],
+  };
+
+  it("S4: lists the steps as suggestions with the assistant's estimates and says nothing is planned yet", () => {
+    const { reply } = templateReply(facts);
+    expect(reply).toContain('"Run a half marathon"');
+    expect(reply).toContain('"Run 5 km" (my estimate: 45 minutes)');
+    expect(reply).not.toContain("I did not find a goal or task");
+  });
+
+  it("S4: tells the model to present steps as suggestions and their estimates as its own", () => {
+    expect(replySystemPrompt()).toContain("stepsProposed");
+    expect(replySystemPrompt()).toContain("my estimate");
+  });
+
+  it("S4: gives the model the closing sentence to say to the user, so it does not repeat the instruction", () => {
+    expect(replySystemPrompt()).toContain(
+      "You can accept, edit or reject each step on the Goals page; nothing is planned until you accept one.",
+    );
   });
 });

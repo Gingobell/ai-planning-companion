@@ -56,6 +56,9 @@ export interface ReplyFacts {
   planChangesProposed?: string[];
   planChangesRefused?: { item: string; reason: string }[];
   planKeptAsIs?: boolean;
+  // Steps the assistant proposed for a goal, each with its own estimate when it made one, such as "1 hour". They
+  // wait on the Goals page for the user to accept, edit or reject them (#18).
+  stepsProposed?: { goal: string; steps: { title: string; estimate?: string }[] }[];
 }
 
 export const replySchema = z.object({
@@ -76,7 +79,7 @@ export function replySystemPrompt(): string {
   return [
     "You write a planning assistant's short chat reply. Write it in the language of userMessage.",
     "Confirm only what saved, deadlinesSet, estimatesSet, workingHoursSet, preferencesSaved, blocksProposed,",
-    "blocksBooked, blocksNotBooked and noFit contain, keeping titles, dates, times and durations as given; add no other facts, and",
+    "blocksBooked, blocksNotBooked, noFit and stepsProposed contain, keeping titles, dates, times and durations as given; add no other facts, and",
     "never suggest a date or duration that the facts do not give. Present a proposed block as",
     "a suggestion the user can accept. Explain each noFit entry as a conflict with its facts: the deadline passed;",
     "or the task needs `needed` while the longest free stretch before the deadline is `longestFree` (when longestFree",
@@ -99,6 +102,9 @@ export function replySystemPrompt(): string {
     "Say each planChanged entry was done and can be undone. Present planChangesProposed as a list the user can",
     "apply or keep as is, and say nothing changed yet. For each planChangesRefused entry, say that item was not",
     "changed and give its reason. When planKeptAsIs is true, say the plan was kept as it is.",
+    "Present each stepsProposed entry as suggested steps for its goal, giving each step's estimate as your own, such as",
+    "'my estimate: 1 hour', then say this sentence in the user's language, addressed to them: 'You can accept,",
+    "edit or reject each step on the Goals page; nothing is planned until you accept one.'",
     "Return each question's wording in questions, one entry per entry of the questions field and nothing else:",
     "a proposed block, a booked block or a conflict is said in reply only, never added to questions. No markdown.",
   ].join(" ");

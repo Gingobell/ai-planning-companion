@@ -1,4 +1,5 @@
 import { Temporal } from "temporal-polyfill";
+import { isStepOf, planGoalSteps } from "@/domain/capture/goal-steps";
 import { planCapture } from "@/domain/capture/plan-capture";
 import {
   applyAvailabilityAnswers,
@@ -46,6 +47,7 @@ import {
   type ReplyFacts,
   type ReplyQuestion,
 } from "@/server/chat/reply-schema";
+import { MAX_TEXT_LENGTH } from "@/server/preferences/input";
 
 export interface CaptureMessageInput {
   repos: ScopedRepositories;
@@ -65,7 +67,7 @@ export interface CaptureMessageInput {
 }
 
 export type CaptureMessageResult =
-  | { kind: "captured"; goals: Goal[]; tasks: Task[]; reply: string }
+  | { kind: "captured"; goals: Goal[]; tasks: Task[]; steps: Task[]; reply: string }
   | { kind: "model-unavailable" }
   | { kind: "model-invalid-output" }
   | { kind: "save-failed" }
@@ -83,6 +85,16 @@ function fromMessage<T extends { id: Id }>(records: T[], messageId: Id): T[] {
   return records
     .filter((record) => record.id.startsWith(`${messageId}:`))
     .sort((a, b) => position(a.id) - position(b.id));
+}
+
+// The tasks a message captured and the steps it proposed for goals (#18). Steps wait for the user on the Goals
+// page, so they get no questions and no scheduling here.
+function tasksFromMessage(tasks: Task[], messageId: Id): { tasks: Task[]; steps: Task[] } {
+  const own = fromMessage(tasks, messageId);
+  return {
+    tasks: own.filter((task) => !isStepOf(messageId, task)),
+    steps: own.filter((task) => isStepOf(messageId, task)),
+  };
 }
 
 // A deadline as the user reads it, such as "Fri, Dec 4, 11:59 PM", in their time zone.
@@ -173,6 +185,17 @@ function templateNoFit(entry: NoFit): string {
   return `${conflict} I did not change the deadline; you can ${eitherOf(entry.alternatives)}.`;
 }
 
+// Steps are suggestions with the assistant's own estimates, never the user's facts (PRD Section 6).
+function templateSteps({ goal, steps }: NonNullable<ReplyFacts["stepsProposed"]>[number]): string {
+  const listed = steps.map(({ title, estimate }) =>
+    estimate === undefined ? `"${title}"` : `"${title}" (my estimate: ${estimate})`,
+  );
+  return (
+    `Suggested steps for "${goal}": ${listed.join("; ")}. You can accept, edit or reject each one on the Goals page; ` +
+    "nothing is planned until you accept it."
+  );
+}
+
 function templateProposal({ task, when, shorterSession, preferenceNotMet }: ReplyFacts["blocksProposed"][number]) {
   const unmet =
     preferenceNotMet === undefined
@@ -224,6 +247,7 @@ export function templateReply(facts: ReplyFacts): { reply: string; questions: st
     (facts.preferencesSaved ?? []).length === 0 &&
     (facts.contextsSaved ?? []).length === 0 &&
     (facts.preferencesNotSaved ?? []).length === 0 &&
+    (facts.stepsProposed ?? []).length === 0 &&
     facts.noFit.length === 0 &&
     facts.questions.length === 0 &&
     (facts.planChanged ?? []).length === 0 &&
@@ -233,6 +257,7 @@ export function templateReply(facts: ReplyFacts): { reply: string; questions: st
   const confirmations = [
     ...(items.length === 0 && nothingElse ? ["I did not find a goal or task in that message."] : []),
     ...(items.length === 0 ? [] : [`Saved ${items.join("; ")}.`]),
+    ...(facts.stepsProposed ?? []).map(templateSteps),
     ...facts.deadlinesSet.map(({ task, due, kind }) => `Set the ${kind} of "${task}" to ${due}.`),
     ...facts.estimatesSet.map(({ task, duration, kind }) => `Saved ${kind} for "${task}": ${duration}.`),
     ...(facts.workingHoursSet === undefined ? [] : [`Saved your working hours: ${facts.workingHoursSet}.`]),
@@ -313,8 +338,7 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
   const finished = await repos.messages.get(thisReply);
   if (finished !== undefined) {
     const goals = fromMessage(await repos.goals.list(), messageId);
-    const tasks = fromMessage(await repos.tasks.list(), messageId);
-    return { kind: "captured", goals, tasks, reply: finished.text };
+    return { kind: "captured", goals, ...tasksFromMessage(await repos.tasks.list(), messageId), reply: finished.text };
   }
 
   // Questions created by an earlier attempt at this same message are not shown as questions to answer.
@@ -357,6 +381,8 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
   });
   // Only confirmed preferences are shown to the model to link new tasks to (PRD Section 6).
   const confirmed = (await repos.preferences.list()).filter((preference) => preference.status === "confirmed");
+  // The model may propose steps for one of these when the user asks to break it down (#18).
+  const activeGoals = (await repos.goals.list()).filter((goal) => goal.status === "active").sort(byId);
   // The saved plan the message may ask to change, numbered for the model (#17).
   const planNow = planForPrompt(tasksBefore, await repos.timeBlocks.list(), now, timeZone);
   const extraction: ValidatedResult<CaptureExtractionOutput> =
@@ -391,6 +417,7 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
                       ? ""
                       : `, ${preference.preferredWindow.start} to ${preference.preferredWindow.end}`),
                 ),
+                activeGoals.map((goal) => goal.title),
                 planNow.lines,
               ),
             },
@@ -410,8 +437,18 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
   // transaction; if one fails, a resend of the same message finishes the rest.
   for (const goal of plan.goals) if (!isKept(await repos.goals.save(goal))) return { kind: "save-failed" };
   for (const task of plan.tasks) if (!isKept(await repos.tasks.save(task))) return { kind: "save-failed" };
+  // Steps the model proposed for a goal are saved as suggestions, after the goals they belong to (PRD US-03).
+  const plannedSteps = planGoalSteps(extraction.value.steps ?? [], {
+    userId,
+    messageId,
+    newGoals: plan.goals,
+    listedGoals: activeGoals,
+    tasks: [...tasksBefore, ...plan.tasks],
+    maxTitleLength: MAX_TEXT_LENGTH,
+  });
+  for (const step of plannedSteps) if (!isKept(await repos.tasks.save(step))) return { kind: "save-failed" };
   const goals = fromMessage(await repos.goals.list(), messageId);
-  const tasks = fromMessage(await repos.tasks.list(), messageId);
+  const { tasks, steps: goalSteps } = tasksFromMessage(await repos.tasks.list(), messageId);
 
   // How the user says they like to work is a user fact, saved at once through the preference rules (PRD US-05).
   const stated = statedPreferences(extraction.value.preferences ?? [], {
@@ -644,6 +681,18 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
   const asked = [...deadlineAsks, ...otherFollowUps, ...newAsks, ...conditionAsks];
 
   const updatedTasks = [...taskUpdates.values()];
+  // Grouped by goal id, so two goals with the same title keep their own steps.
+  const stepsByGoal = new Map<Id | undefined, { title: string; estimate?: string }[]>();
+  for (const step of goalSteps) {
+    const listed = stepsByGoal.get(step.goalId) ?? [];
+    listed.push({
+      title: step.title,
+      ...(step.estimatedMinutes === undefined ? {} : { estimate: describeMinutes(step.estimatedMinutes) }),
+    });
+    stepsByGoal.set(step.goalId, listed);
+  }
+  const goalTitle = (goalId: Id | undefined) =>
+    [...goals, ...activeGoals].find((goal) => goal.id === goalId)?.title ?? "";
   const facts: ReplyFacts = {
     userMessage: text,
     saved: {
@@ -700,6 +749,11 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
     noFit: steps.flatMap((step) => conflictFacts(step, timeZone)),
     questions: asked.map(questionOf),
     ...planFacts,
+    ...(stepsByGoal.size === 0
+      ? {}
+      : {
+          stepsProposed: [...stepsByGoal].map(([goalId, proposed]) => ({ goal: goalTitle(goalId), steps: proposed })),
+        }),
   };
   const phrased = await phraseReply(model, facts);
 
@@ -728,5 +782,5 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
     createdAt: replyAt,
   });
   if (!isKept(replySaved)) return { kind: "save-failed" };
-  return { kind: "captured", goals, tasks, reply: phrased.reply };
+  return { kind: "captured", goals, tasks, steps: goalSteps, reply: phrased.reply };
 }
