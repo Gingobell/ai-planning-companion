@@ -80,6 +80,13 @@ describe("delivering due reminders (R1)", () => {
     expect(dueAtNine.map((reminder) => reminder.status)).toEqual(["delivered", "delivered"]);
   });
 
+  it("says whether reminders are still to come, so the page asks for notifications only then", async () => {
+    expect(await deliverDueReminders(at(NINE))).toMatchObject({ upcoming: true });
+    const user = await repos.user.get();
+    await repos.user.save({ ...user!, checkInTimes: [] }); // saved in beforeEach
+    expect(await deliverDueReminders(at("2026-12-08T17:01:00Z"))).toMatchObject({ upcoming: false });
+  });
+
   it("delivers nothing before 09:00", async () => {
     expect(await delivered("2026-12-08T16:59:00Z")).toEqual([]);
   });

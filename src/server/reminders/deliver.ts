@@ -14,7 +14,7 @@ export interface DeliveredReminder {
 }
 
 export type DeliveryResult =
-  { status: "delivered"; delivered: DeliveredReminder[] } | { status: "error"; error: string };
+  { status: "delivered"; delivered: DeliveredReminder[]; upcoming: boolean } | { status: "error"; error: string };
 
 const NOT_LOADED = "Reminders could not be checked. They will be checked again in a minute.";
 
@@ -45,5 +45,7 @@ export async function deliverDueReminders(context: ApplyContext): Promise<Delive
       notify,
     });
   }
-  return { status: "delivered", delivered };
+  // Whether any reminder is still to come, so the page asks for notification permission only when it matters.
+  const upcoming = reminders.some((reminder) => reminder.status === "pending" && reminder.scheduledFor > now);
+  return { status: "delivered", delivered, upcoming };
 }
