@@ -1641,4 +1641,11 @@ describe("templateReply and prompts: help when the user feels stuck (#19)", () =
     expect(replySystemPrompt()).toContain("difficulty");
     expect(replySystemPrompt()).toContain("difficultyAnswers");
   });
+
+  it("H5: gives the reply model the sentences to say for a smaller step and a blocked task", () => {
+    expect(replySystemPrompt()).toContain(
+      "You can accept or reject it on the Goals page; nothing changes until you accept it.",
+    );
+    expect(replySystemPrompt()).toContain("I marked TASK as blocked; you can change that on the Goals page.");
+  });
 });

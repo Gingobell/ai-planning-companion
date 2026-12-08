@@ -102,8 +102,10 @@ export function replySystemPrompt(): string {
     "edit or reject each step on the Goals page; nothing is planned until you accept one.'",
     "difficulty: ask only what makes the task hard right now; give no advice, step or suggestion in that reply.",
     "For each difficultyAnswers entry, thank the user for explaining. Present its smallerStep as a suggested smaller",
-    "first step, giving its estimate as your own, and say the user can accept or reject it on the Goals page. When",
-    "blocked is true, say you marked the task as blocked and that they can change it on the Goals page.",
+    "first step, giving its estimate as your own, then say this sentence in the user's language, addressed to them:",
+    "'You can accept or reject it on the Goals page; nothing changes until you accept it.' When blocked is true, say",
+    "this sentence in the user's language with the task's title as TASK: 'I marked TASK as blocked; you can change",
+    "that on the Goals page.'",
     "Return each question's wording in questions, one entry per entry of the questions field and nothing else:",
     "a proposed block, a booked block or a conflict is said in reply only, never added to questions. No markdown.",
   ].join(" ");
