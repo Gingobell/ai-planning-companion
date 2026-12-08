@@ -22,12 +22,12 @@ The rules in `src/domain/reminders/` (#31) decide which reminders and check-ins 
 
 ## Waiting for Jingyi
 
-The work split has Jingyi supply the chat function that posts a check-in message. Not built yet, so these wait for her answer:
+The work split has Jingyi supply the chat function that posts a check-in message. Built in `docs/plans/check-in-chat.md`:
 
 - **R7 Check-in message.** A delivered check-in adds one assistant message to today's chat listing today's accepted blocks and inviting an update on progress, difficulties or changes; a retry adds nothing.
 - **R8 Answered.** The user's next message that chat day marks the check-in answered (`answeredAt`).
 
-Until then a check-in shows as a notification and in the Due list, linking to the chat.
+A check-in also shows as a notification and in the Due list, linking to the chat.
 
 ## Tests
 
