@@ -51,6 +51,8 @@ async function renameStep(step: StepRow, form: FormData): Promise<ApplyResult> {
   return outcome.status === "saved" ? { status: "saved" } : outcome;
 }
 
+// The fields are keyed by version: defaultValue only applies on mount, so after any change they start again
+// from the saved state instead of the state the page first showed.
 function StepRowItem({ step }: { step: StepRow }) {
   const shown = { id: step.id, version: step.version };
   const state = statusPill[step.status];
@@ -112,7 +114,14 @@ function StepRowItem({ step }: { step: StepRow }) {
             ariaLabel={`Rename ${step.title}`}
           >
             <Field label="Name">
-              <input name="title" required maxLength={200} defaultValue={step.title} className={inputStyle} />
+              <input
+                key={step.version}
+                name="title"
+                required
+                maxLength={200}
+                defaultValue={step.title}
+                className={inputStyle}
+              />
             </Field>
           </ActionForm>
           {!step.proposed && (
@@ -122,7 +131,7 @@ function StepRowItem({ step }: { step: StepRow }) {
               ariaLabel={`Correct the state of ${step.title}`}
             >
               <Field label="State">
-                <select name="status" defaultValue={step.status} className={inputStyle}>
+                <select key={step.version} name="status" defaultValue={step.status} className={inputStyle}>
                   {statusOptions.map(([value, { label }]) => (
                     <option key={value} value={value}>
                       {label}
