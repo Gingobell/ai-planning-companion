@@ -6,19 +6,23 @@ import {
   confirmGoalAction,
   correctStepAction,
   rejectStepAction,
-  renameStepAction,
   reportStepAction,
 } from "@/server/goals/actions";
+import { editTaskAction } from "@/server/editing/actions";
+import type { ApplyResult } from "@/server/preferences/apply";
 import { ActionButton, ActionForm, Field, inputStyle } from "@/components/preferences/controls";
 
 export interface StepRow {
   id: string;
+  // The version this page showed, so an action on a stale page never overwrites a newer change.
+  version: number;
   title: string;
   status: TaskStatus;
   proposed: boolean;
 }
 
-const pill = "inline-flex h-control-xs items-center rounded-md px-s2 text-xs font-semibold";
+const pill =
+  "inline-flex h-control-xs items-center self-center rounded-pill px-pad-xs text-xs leading-none font-semibold";
 
 // State is always written in words; color only repeats it (DESIGN.md color meanings).
 const statusPill: Record<TaskStatus, { label: string; style: string }> = {
@@ -33,7 +37,22 @@ const statusOptions = Object.entries(statusPill) as [TaskStatus, { label: string
 
 const isOpen = (status: TaskStatus) => status !== "completed" && status !== "canceled";
 
+// Each click gets its own report id, so a retry of that click saves once and a later session counts again.
+const report = (step: StepRow) => ({ id: step.id, version: step.version, reportId: crypto.randomUUID() });
+
+// Renaming goes through direct editing (#16), which checks the version and keeps the edit undoable.
+async function renameStep(step: StepRow, form: FormData): Promise<ApplyResult> {
+  const title = form.get("title");
+  const outcome = await editTaskAction({
+    taskId: step.id,
+    version: step.version,
+    change: { title: typeof title === "string" ? title : "" },
+  });
+  return outcome.status === "saved" ? { status: "saved" } : outcome;
+}
+
 function StepRowItem({ step }: { step: StepRow }) {
+  const shown = { id: step.id, version: step.version };
   const state = statusPill[step.status];
   return (
     <li className="flex flex-col gap-s3 border-t border-line py-s3">
@@ -50,10 +69,10 @@ function StepRowItem({ step }: { step: StepRow }) {
 
       {step.proposed ? (
         <div className="flex flex-wrap items-start gap-s2">
-          <ActionButton variant="primary" action={() => acceptStepAction(step.id)} label={`Accept ${step.title}`}>
+          <ActionButton variant="primary" action={() => acceptStepAction(shown)} label={`Accept ${step.title}`}>
             Accept
           </ActionButton>
-          <ActionButton action={() => rejectStepAction(step.id)} label={`Reject ${step.title}`}>
+          <ActionButton action={() => rejectStepAction(shown)} label={`Reject ${step.title}`}>
             Reject
           </ActionButton>
         </div>
@@ -64,15 +83,15 @@ function StepRowItem({ step }: { step: StepRow }) {
             aria-label={`Report progress on ${step.title}`}
             role="group"
           >
-            <ActionButton action={() => reportStepAction(step.id, "partial")} label={`Some progress on ${step.title}`}>
+            <ActionButton action={() => reportStepAction(report(step), "partial")} label={`Some progress on ${step.title}`}>
               Some progress
             </ActionButton>
-            <ActionButton action={() => reportStepAction(step.id, "blocker")} label={`${step.title} is blocked`}>
+            <ActionButton action={() => reportStepAction(report(step), "blocker")} label={`${step.title} is blocked`}>
               Blocked
             </ActionButton>
             <ActionButton
               variant="primary"
-              action={() => reportStepAction(step.id, "completed")}
+              action={() => reportStepAction(report(step), "completed")}
               label={`Mark ${step.title} done`}
             >
               Done
@@ -85,7 +104,7 @@ function StepRowItem({ step }: { step: StepRow }) {
         <summary className="cursor-pointer">Edit or correct</summary>
         <div className="flex flex-col gap-s3 pt-s2">
           <ActionForm
-            action={renameStepAction.bind(null, step.id)}
+            action={(_state, form) => renameStep(step, form)}
             submitLabel="Rename"
             ariaLabel={`Rename ${step.title}`}
           >
@@ -95,7 +114,7 @@ function StepRowItem({ step }: { step: StepRow }) {
           </ActionForm>
           {!step.proposed && (
             <ActionForm
-              action={correctStepAction.bind(null, step.id)}
+              action={(state, form) => correctStepAction(report(step), state, form)}
               submitLabel="Correct"
               ariaLabel={`Correct the state of ${step.title}`}
             >
@@ -127,12 +146,30 @@ export function StepList({ steps, empty }: { steps: StepRow[]; empty: string }) 
   );
 }
 
-// Shown only when every step is done; only this button completes the goal (PRD Section 6).
-export function ConfirmGoal({ goalId }: { goalId: string }) {
+// Only this button completes a goal (PRD Section 6). It is offered on every active goal, including one with no
+// steps, and stands out once every step is done.
+export function ConfirmGoal({
+  goal,
+  allStepsDone,
+}: {
+  goal: { id: string; version: number; title: string };
+  allStepsDone: boolean;
+}) {
+  const action = () => confirmGoalAction({ id: goal.id, version: goal.version });
+  const label = `${goal.title}: goal reached`;
+  if (!allStepsDone) {
+    return (
+      <div className="flex">
+        <ActionButton action={action} label={label}>
+          Goal reached
+        </ActionButton>
+      </div>
+    );
+  }
   return (
     <div className="flex flex-wrap items-center gap-s3 rounded-lg bg-accent-soft px-s3 py-s3">
       <p className="text-sm text-accent-ink">All steps are done. Has the goal been reached?</p>
-      <ActionButton variant="primary" action={() => confirmGoalAction(goalId)}>
+      <ActionButton variant="primary" action={action} label={label}>
         Yes, goal reached
       </ActionButton>
     </div>

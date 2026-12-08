@@ -9,7 +9,7 @@ import {
   correctStep,
   goalsView,
   rejectProposedStep,
-  renameStep,
+
   reportStepProgress,
 } from "@/server/goals/apply";
 
@@ -67,60 +67,96 @@ beforeEach(async () => {
   await repos.goals.save(goal("g1"));
 });
 
+// The version each page showed: a record saved once is at version 1.
+const at = (id: string, version = 1) => ({ id, version });
+
 describe("proposed steps (G2)", () => {
   it("accepts a proposed step", async () => {
     await repos.tasks.save(step("s1", { acceptance: "proposed" }));
-    expect(await acceptProposedStep(context, "s1")).toEqual({ status: "saved" });
+    expect(await acceptProposedStep(context, at("s1"))).toEqual({ status: "saved" });
     expect((await repos.tasks.get("s1"))?.acceptance).toBe("accepted");
   });
 
   it("deletes a rejected proposed step", async () => {
     await repos.tasks.save(step("s1", { acceptance: "proposed" }));
-    expect(await rejectProposedStep(context, "s1")).toEqual({ status: "saved" });
+    expect(await rejectProposedStep(context, at("s1"))).toEqual({ status: "saved" });
     expect(await repos.tasks.get("s1")).toBeUndefined();
   });
 
   it("refuses to reject an accepted step and keeps it", async () => {
     await repos.tasks.save(step("s1"));
-    expect(await rejectProposedStep(context, "s1")).toMatchObject({ status: "error" });
+    expect(await rejectProposedStep(context, at("s1"))).toMatchObject({ status: "error" });
     expect(await repos.tasks.get("s1")).toBeDefined();
   });
 
-  it("renames a step, before or after it is accepted", async () => {
+  it("keeps a step that another tab accepted while this one rejected it", async () => {
     await repos.tasks.save(step("s1", { acceptance: "proposed" }));
-    expect(await renameStep(context, "s1", "Outline the report")).toEqual({ status: "saved" });
-    expect((await repos.tasks.get("s1"))?.title).toBe("Outline the report");
+    // The other tab accepts the step right after this action reads it.
+    const racing: ApplyContext = {
+      ...context,
+      repos: {
+        ...repos,
+        tasks: {
+          ...repos.tasks,
+          get: async (id) => {
+            const task = await repos.tasks.get(id);
+            if (task !== undefined) await repos.tasks.save({ ...task, acceptance: "accepted" });
+            return task;
+          },
+        },
+      },
+    };
+    expect(await rejectProposedStep(racing, at("s1"))).toMatchObject({ status: "error" });
+    expect((await repos.tasks.get("s1"))?.acceptance).toBe("accepted");
+  });
+
+  it("refuses to accept a step the page showed at an older version", async () => {
+    await repos.tasks.save(step("s1", { acceptance: "proposed" }));
+    await repos.tasks.save(step("s1", { acceptance: "proposed", title: "Renamed elsewhere", version: 1 }));
+    expect(await acceptProposedStep(context, at("s1"))).toMatchObject({ status: "error" });
+    expect((await repos.tasks.get("s1"))?.acceptance).toBe("proposed");
   });
 });
 
 describe("progress reports (G3)", () => {
+  const report = (id: string, reportId: string, version = 1) => ({ id, version, reportId });
+
   it("saves partial progress with a progress report", async () => {
     await repos.tasks.save(step("s1"));
-    expect(await reportStepProgress(context, "s1", "partial")).toEqual({ status: "saved" });
+    expect(await reportStepProgress(context, report("s1", "r1"), "partial")).toEqual({ status: "saved" });
     expect((await repos.tasks.get("s1"))?.status).toBe("in-progress");
     const reports = await repos.progressReports.list();
     expect(reports).toHaveLength(1);
-    expect(reports[0]).toMatchObject({ taskId: "s1", kind: "partial", reportedAt: NOW });
+    expect(reports[0]).toMatchObject({ id: "r1", taskId: "s1", kind: "partial", reportedAt: NOW });
+  });
+
+  it("records a second work session on a step already in progress", async () => {
+    await repos.tasks.save(step("s1", { status: "in-progress" }));
+    expect(await reportStepProgress(context, report("s1", "r1"), "partial")).toEqual({ status: "saved" });
+    expect(await reportStepProgress(context, report("s1", "r2"), "partial")).toEqual({ status: "saved" });
+    expect((await repos.tasks.get("s1"))?.status).toBe("in-progress");
+    expect((await repos.progressReports.list()).map((saved) => saved.id).sort()).toEqual(["r1", "r2"]);
+  });
+
+  it("saves a retried report once", async () => {
+    await repos.tasks.save(step("s1"));
+    expect(await reportStepProgress(context, report("s1", "r1"), "partial")).toEqual({ status: "saved" });
+    expect(await reportStepProgress(context, report("s1", "r1"), "partial")).toEqual({ status: "saved" });
+    expect(await repos.progressReports.list()).toHaveLength(1);
+  });
+
+  it("refuses a report from a page that showed an older version", async () => {
+    await repos.tasks.save(step("s1"));
+    await repos.tasks.save(step("s1", { title: "Renamed elsewhere", version: 1 }));
+    expect(await reportStepProgress(context, report("s1", "r1"), "completed")).toMatchObject({ status: "error" });
+    expect((await repos.tasks.get("s1"))?.status).toBe("not-started");
+    expect(await repos.progressReports.list()).toEqual([]);
   });
 
   it("refuses a report on a completed step and saves no report", async () => {
     await repos.tasks.save(step("s1", { status: "completed" }));
-    expect(await reportStepProgress(context, "s1", "partial")).toMatchObject({ status: "error" });
+    expect(await reportStepProgress(context, report("s1", "r1"), "partial")).toMatchObject({ status: "error" });
     expect(await repos.progressReports.list()).toEqual([]);
-  });
-
-  it("saves one report when two reports are sent at once from one page", async () => {
-    await repos.tasks.save(step("s1"));
-    // Both read version 0, so the second finds the report id taken and stops.
-    const results = await Promise.all([
-      reportStepProgress(context, "s1", "partial"),
-      reportStepProgress(context, "s1", "completed"),
-    ]);
-    expect(results.filter((result) => result.status === "saved")).toHaveLength(1);
-    expect(await repos.progressReports.list()).toHaveLength(1);
-    const reportKind = (await repos.progressReports.list())[0]?.kind;
-    const expectedStatus = reportKind === "partial" ? "in-progress" : "completed";
-    expect((await repos.tasks.get("s1"))?.status).toBe(expectedStatus);
   });
 
   it("removes pending reminders when a step is completed", async () => {
@@ -135,7 +171,7 @@ describe("progress reports (G3)", () => {
       deliveryKey: "block:b1:2026-12-02T17:00:00Z",
       status: "pending",
     });
-    expect(await reportStepProgress(context, "s1", "completed")).toEqual({ status: "saved" });
+    expect(await reportStepProgress(context, report("s1", "r1"), "completed")).toEqual({ status: "saved" });
     expect((await repos.reminders.list())[0]?.status).toBe("canceled");
   });
 });
@@ -143,7 +179,7 @@ describe("progress reports (G3)", () => {
 describe("corrections (G4)", () => {
   it("reopens a step marked done by mistake and records the correction", async () => {
     await repos.tasks.save(step("s1", { status: "completed" }));
-    expect(await correctStep(context, "s1", "in-progress")).toEqual({ status: "saved" });
+    expect(await correctStep(context, { ...at("s1"), reportId: "r1" }, "in-progress")).toEqual({ status: "saved" });
     expect((await repos.tasks.get("s1"))?.status).toBe("in-progress");
     expect((await repos.progressReports.list())[0]).toMatchObject({ taskId: "s1", kind: "correction" });
   });
@@ -152,10 +188,21 @@ describe("corrections (G4)", () => {
 describe("goal completion (G5)", () => {
   it("completes a goal only through its own action", async () => {
     await repos.tasks.save(step("s1"));
-    await reportStepProgress(context, "s1", "completed");
+    await reportStepProgress(context, { ...at("s1"), reportId: "r1" }, "completed");
     expect((await repos.goals.get("g1"))?.status).toBe("active");
-    expect(await confirmGoal(context, "g1")).toEqual({ status: "saved" });
+    expect(await confirmGoal(context, at("g1"))).toEqual({ status: "saved" });
     expect((await repos.goals.get("g1"))?.status).toBe("completed");
+  });
+
+  it("completes a goal that has no steps", async () => {
+    expect(await confirmGoal(context, at("g1"))).toEqual({ status: "saved" });
+    expect((await repos.goals.get("g1"))?.status).toBe("completed");
+  });
+
+  it("refuses to complete a goal the page showed at an older version", async () => {
+    await repos.goals.save({ ...goal("g1"), title: "Renamed elsewhere", version: 1 });
+    expect(await confirmGoal(context, at("g1"))).toMatchObject({ status: "error" });
+    expect((await repos.goals.get("g1"))?.status).toBe("active");
   });
 });
 
@@ -163,22 +210,25 @@ describe("account isolation (G6)", () => {
   it("finds nothing when another account uses this account's ids", async () => {
     await repos.tasks.save(step("s1", { acceptance: "proposed" }));
     const other: ApplyContext = { repos: otherRepos, userId: OTHER, now: NOW };
-    expect(await acceptProposedStep(other, "s1")).toMatchObject({ status: "error" });
-    expect(await rejectProposedStep(other, "s1")).toMatchObject({ status: "error" });
-    expect(await reportStepProgress(other, "s1", "partial")).toMatchObject({ status: "error" });
-    expect(await confirmGoal(other, "g1")).toMatchObject({ status: "error" });
+    expect(await acceptProposedStep(other, at("s1"))).toMatchObject({ status: "error" });
+    expect(await rejectProposedStep(other, at("s1"))).toMatchObject({ status: "error" });
+    expect(await reportStepProgress(other, { ...at("s1"), reportId: "r1" }, "partial")).toMatchObject({
+      status: "error",
+    });
+    expect(await confirmGoal(other, at("g1"))).toMatchObject({ status: "error" });
     expect((await repos.tasks.get("s1"))?.acceptance).toBe("proposed");
     expect((await repos.goals.get("g1"))?.status).toBe("active");
   });
 });
 
 describe("goalsView (G1)", () => {
-  it("lists active goals with their steps, other tasks, then completed goals", () => {
-    const goals = [goal("g2", "completed"), goal("g1")];
+  it("lists active goals with their steps, other tasks, completed goals, then canceled goals", () => {
+    const goals = [goal("g2", "completed"), goal("g1"), goal("g3", "canceled")];
     const tasks = [
       step("s1", { status: "completed" }),
       step("s2"),
       step("s3", { goalId: "g2", status: "completed" }),
+      step("s4", { goalId: "g3" }),
       step("t1", { goalId: undefined }),
     ];
     const view = goalsView(goals, tasks);
@@ -187,5 +237,7 @@ describe("goalsView (G1)", () => {
     expect(view.active[0]?.progress).toMatchObject({ completed: 1, total: 2, allStepsDone: false });
     expect(view.otherTasks.map((task) => task.id)).toEqual(["t1"]);
     expect(view.completed.map((entry) => entry.goal.id)).toEqual(["g2"]);
+    expect(view.canceled.map((entry) => entry.goal.id)).toEqual(["g3"]);
+    expect(view.canceled[0]?.steps.map((task) => task.id)).toEqual(["s4"]);
   });
 });

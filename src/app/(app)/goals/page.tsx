@@ -6,6 +6,7 @@ import { ConfirmGoal, StepList, type StepRow } from "@/components/goals/step-row
 
 const toRow = (task: Task): StepRow => ({
   id: task.id,
+  version: task.version,
   title: task.title,
   status: task.status,
   proposed: task.acceptance === "proposed",
@@ -23,7 +24,7 @@ function GoalSection({ entry }: { entry: GoalEntry }) {
           {goal.category} · {progress.completed} of {progress.total} steps done
         </p>
       </div>
-      {goal.status === "active" && progress.allStepsDone && <ConfirmGoal goalId={goal.id} />}
+      {goal.status === "active" && <ConfirmGoal goal={goal} allStepsDone={progress.allStepsDone} />}
       <StepList steps={steps.map(toRow)} empty="No steps yet. Ask the assistant to break this goal down." />
     </section>
   );
@@ -57,6 +58,16 @@ async function GoalsContent() {
           <summary className="cursor-pointer text-lg">Completed goals ({view.completed.length})</summary>
           <div className="flex flex-col gap-s6 pt-s3">
             {view.completed.map((entry) => (
+              <GoalSection key={entry.goal.id} entry={entry} />
+            ))}
+          </div>
+        </details>
+      )}
+      {view.canceled.length > 0 && (
+        <details className="flex flex-col gap-s3">
+          <summary className="cursor-pointer text-lg">Canceled goals ({view.canceled.length})</summary>
+          <div className="flex flex-col gap-s6 pt-s3">
+            {view.canceled.map((entry) => (
               <GoalSection key={entry.goal.id} entry={entry} />
             ))}
           </div>

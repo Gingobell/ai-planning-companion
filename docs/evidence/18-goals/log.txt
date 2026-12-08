@@ -92,3 +92,42 @@ $ npx vitest run
 exit code: 0
 
 Refactor skipped for cycles 1 and 2: two short functions with one branch each, nothing to simplify.
+
+Review fixes for #81 (Jingyi review, Dec 4): versions on every step action, reject race, client report ids, goals without steps, canceled goals.
+
+=== Review fixes red ===
+Time: 2026-12-07 22:46 PST
+Base commit: 265f21b
+$ npx vitest run
+    239|     expect(view.completed.map((entry) => entry.goal.id)).toEqual(["g2"…
+    240|     expect(view.canceled.map((entry) => entry.goal.id)).toEqual(["g3"]…
+       |                                                         ^
+    241|     expect(view.canceled[0]?.steps.map((task) => task.id)).toEqual(["s…
+    242|   });
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/9]⎯
+ FAIL  src/server/goals/input.test.ts > goals page input > accepts a record id with the version the page showed
+Error: not implemented
+ ❯ parseShown src/server/goals/input.ts:27:9
+     25| export function parseShown(value: unknown): Parsed<ShownRecord> {
+     26|   void value;
+     27|   throw new Error("not implemented");
+       |         ^
+     28| }
+     29|
+ ❯ src/server/goals/input.test.ts:17:12
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/9]⎯
+ FAIL  src/server/goals/input.test.ts > goals page input > accepts a report id from the page and refuses a missing or too long one
+Error: not implemented
+ ❯ parseShownReport src/server/goals/input.ts:32:9
+     30| export function parseShownReport(value: unknown): Parsed<ShownReport> {
+     31|   void value;
+     32|   throw new Error("not implemented");
+       |         ^
+     33| }
+     34|
+ ❯ src/server/goals/input.test.ts:26:12
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/9]⎯
+ Test Files  2 failed | 46 passed (48)
+      Tests  9 failed | 542 passed (551)
+exit code: 1
+

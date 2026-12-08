@@ -22,27 +22,32 @@ async function saveTask(context: ApplyContext, task: Task): Promise<ApplyResult>
   return isSaved(await context.repos.tasks.save(task)) ? saved : error(NOT_SAVED);
 }
 
-export async function acceptProposedStep(context: ApplyContext, taskId: Id): Promise<ApplyResult> {
-  const task = await context.repos.tasks.get(taskId);
+// The record and the version the page showed.
+export interface ShownRecord {
+  id: Id;
+  version: number;
+}
+
+// A report also carries an id the page made for this click, so a retry saves it once.
+export interface ShownReport extends ShownRecord {
+  reportId: Id;
+}
+
+export async function acceptProposedStep(context: ApplyContext, shown: ShownRecord): Promise<ApplyResult> {
+  const task = await context.repos.tasks.get(shown.id);
   if (task === undefined) return error(NOT_FOUND);
   const result = acceptStep(task);
   return result.kind === "unchanged" ? saved : saveTask(context, result.task);
 }
 
 // A rejected suggestion was never the user's own record, so it is deleted instead of canceled.
-export async function rejectProposedStep(context: ApplyContext, taskId: Id): Promise<ApplyResult> {
-  const task = await context.repos.tasks.get(taskId);
+export async function rejectProposedStep(context: ApplyContext, shown: ShownRecord): Promise<ApplyResult> {
+  const task = await context.repos.tasks.get(shown.id);
   if (task === undefined) return error(NOT_FOUND);
   const result = rejectStep(task);
   if (result.kind === "refused") return error(ALREADY_ACCEPTED);
   await context.repos.tasks.remove(result.taskId);
   return saved;
-}
-
-export async function renameStep(context: ApplyContext, taskId: Id, title: string): Promise<ApplyResult> {
-  const task = await context.repos.tasks.get(taskId);
-  if (task === undefined) return error(NOT_FOUND);
-  return task.title === title ? saved : saveTask(context, { ...task, title });
 }
 
 // One report id per version of the task, so the same report sent twice from one page saves once.
@@ -79,23 +84,23 @@ async function saveProgress(
 
 export async function reportStepProgress(
   context: ApplyContext,
-  taskId: Id,
+  shown: ShownReport,
   kind: Exclude<ProgressReportKind, "correction">,
 ): Promise<ApplyResult> {
-  const task = await context.repos.tasks.get(taskId);
+  const task = await context.repos.tasks.get(shown.id);
   if (task === undefined) return error(NOT_FOUND);
   return saveProgress(context, task, kind, applyProgressReport(task, { kind }));
 }
 
-export async function correctStep(context: ApplyContext, taskId: Id, status: TaskStatus): Promise<ApplyResult> {
-  const task = await context.repos.tasks.get(taskId);
+export async function correctStep(context: ApplyContext, shown: ShownReport, status: TaskStatus): Promise<ApplyResult> {
+  const task = await context.repos.tasks.get(shown.id);
   if (task === undefined) return error(NOT_FOUND);
   return saveProgress(context, task, "correction", correctTaskStatus(task, status));
 }
 
 // Only the user's own confirmation completes a goal (PRD Section 6).
-export async function confirmGoal(context: ApplyContext, goalId: Id): Promise<ApplyResult> {
-  const goal = await context.repos.goals.get(goalId);
+export async function confirmGoal(context: ApplyContext, shown: ShownRecord): Promise<ApplyResult> {
+  const goal = await context.repos.goals.get(shown.id);
   if (goal === undefined) return error(NOT_FOUND);
   const result = confirmGoalCompleted(goal);
   if (result.kind === "unchanged") return saved;
@@ -112,6 +117,7 @@ export interface GoalsView {
   active: GoalEntry[];
   otherTasks: Task[];
   completed: GoalEntry[];
+  canceled: GoalEntry[];
 }
 
 // What the page shows: active goals with their steps (completed steps stay listed), tasks without a goal,
@@ -126,5 +132,6 @@ export function goalsView(goals: Goal[], tasks: Task[]): GoalsView {
     active: goals.filter((goal) => goal.status === "active").map(entry),
     otherTasks: tasks.filter((task) => task.goalId === undefined),
     completed: goals.filter((goal) => goal.status === "completed").map(entry),
+    canceled: [],
   };
 }

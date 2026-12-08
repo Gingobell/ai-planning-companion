@@ -8,10 +8,12 @@ import {
   confirmGoal,
   correctStep,
   rejectProposedStep,
-  renameStep,
   reportStepProgress,
+  type ShownRecord,
+  type ShownReport,
 } from "@/server/goals/apply";
-import { parseRecordId, parseStepReport, parseStepTitle, parseTaskStatus } from "@/server/goals/input";
+import { parseShown, parseShownReport, parseStepReport, parseTaskStatus } from "@/server/goals/input";
+import type { Parsed } from "@/server/preferences/input";
 import { getCurrentUser } from "@/server/session";
 
 // Server actions for the goals page. Each reads the signed-in user through getCurrentUser(), never a user id
@@ -29,38 +31,38 @@ async function withContext(work: (context: ApplyContext) => Promise<ApplyResult>
   return result;
 }
 
-async function withId(id: unknown, work: (context: ApplyContext, id: string) => Promise<ApplyResult>) {
-  const parsed = parseRecordId(id);
+async function withShown<T>(
+  parsed: Parsed<T>,
+  work: (context: ApplyContext, shown: T) => Promise<ApplyResult>,
+): Promise<ApplyResult> {
   if (parsed.kind === "invalid") return rejected(parsed.error);
   return withContext((context) => work(context, parsed.value));
 }
 
-export async function acceptStepAction(taskId: string): Promise<ApplyResult> {
-  return withId(taskId, acceptProposedStep);
+export async function acceptStepAction(shown: ShownRecord): Promise<ApplyResult> {
+  return withShown(parseShown(shown), acceptProposedStep);
 }
 
-export async function rejectStepAction(taskId: string): Promise<ApplyResult> {
-  return withId(taskId, rejectProposedStep);
+export async function rejectStepAction(shown: ShownRecord): Promise<ApplyResult> {
+  return withShown(parseShown(shown), rejectProposedStep);
 }
 
-export async function renameStepAction(taskId: string, _state: ActionState, form: FormData): Promise<ApplyResult> {
-  const title = parseStepTitle(form);
-  if (title.kind === "invalid") return rejected(title.error);
-  return withId(taskId, (context, id) => renameStep(context, id, title.value));
-}
-
-export async function reportStepAction(taskId: string, kind: string): Promise<ApplyResult> {
+export async function reportStepAction(shown: ShownReport, kind: string): Promise<ApplyResult> {
   const report = parseStepReport(kind);
   if (report.kind === "invalid") return rejected(report.error);
-  return withId(taskId, (context, id) => reportStepProgress(context, id, report.value));
+  return withShown(parseShownReport(shown), (context, step) => reportStepProgress(context, step, report.value));
 }
 
-export async function correctStepAction(taskId: string, _state: ActionState, form: FormData): Promise<ApplyResult> {
+export async function correctStepAction(
+  shown: ShownReport,
+  _state: ActionState,
+  form: FormData,
+): Promise<ApplyResult> {
   const status = parseTaskStatus(form.get("status"));
   if (status.kind === "invalid") return rejected(status.error);
-  return withId(taskId, (context, id) => correctStep(context, id, status.value));
+  return withShown(parseShownReport(shown), (context, step) => correctStep(context, step, status.value));
 }
 
-export async function confirmGoalAction(goalId: string): Promise<ApplyResult> {
-  return withId(goalId, confirmGoal);
+export async function confirmGoalAction(shown: ShownRecord): Promise<ApplyResult> {
+  return withShown(parseShown(shown), confirmGoal);
 }
