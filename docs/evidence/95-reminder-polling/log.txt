@@ -35,3 +35,12 @@ Error: not implemented
       Tests  5 failed | 566 passed (571)
 exit code: 1
 
+=== throttle green ===
+Time: 2026-12-08 12:28 PST
+Base commit: 68d25b3
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  51 passed (51)
+      Tests  571 passed (571)
+exit code: 0
+

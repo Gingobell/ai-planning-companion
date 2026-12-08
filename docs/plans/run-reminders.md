@@ -19,6 +19,7 @@ The rules in `src/domain/reminders/` (#31) decide which reminders and check-ins 
 
 - `src/server/reminders/deliver.ts`: `deliverDueReminders(context)` returns the due reminders with a title (the task's, or "Daily check-in"), the time and whether to notify. `actions.ts`: `deliverDueRemindersAction()`, no arguments.
 - `src/components/reminders/reminder-poller.tsx`: client component in the `(app)` layout. It polls every 60 s while the tab is visible, shows notifications, keeps a small "Due" list with Dismiss, and shows the permission line.
+- `src/server/reminders/throttle.ts` (#95): the action skips a check for a user within 30 seconds of the last one, so several tabs or a retry do not replan more than once per interval. It is kept in one server instance's memory, so it limits load and is not a security boundary. The poller checks again after 31 seconds when its first check is skipped. The check still reads all of the user's reminders, not only due ones (`listDue`), because the recent list and the Turn on button need delivered and upcoming reminders too.
 
 ## Waiting for Jingyi
 
