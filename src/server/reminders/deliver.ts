@@ -1,3 +1,4 @@
+import { Temporal } from "temporal-polyfill";
 import type { Id, Reminder, Task } from "@/domain/records";
 import { dueReminders } from "@/domain/reminders/due-reminders";
 import { replanReminders, type ApplyContext } from "@/server/preferences/apply";
@@ -24,6 +25,9 @@ export type DeliveryResult =
     }
   | { status: "error"; error: string };
 
+// Delivered reminders stay listed this long, so a reload or a closed window does not lose them.
+const LISTED_FOR = Temporal.Duration.from({ hours: 12 });
+
 const NOT_LOADED = "Reminders could not be checked. They will be checked again in a minute.";
 
 const titleOf = (reminder: Reminder, tasks: Task[]) =>
@@ -41,19 +45,30 @@ export async function deliverDueReminders(context: ApplyContext): Promise<Delive
   const replanned = await replanReminders(context, user);
   if (replanned.status === "error") return { status: "error", error: NOT_LOADED };
   const [reminders, tasks] = await Promise.all([repos.reminders.list(), repos.tasks.list()]);
+  const toEntry = (reminder: Reminder, notify: boolean): DeliveredReminder => ({
+    id: reminder.id,
+    kind: reminder.kind,
+    title: titleOf(reminder, tasks),
+    scheduledFor: reminder.scheduledFor,
+    notify,
+  });
   const delivered: DeliveredReminder[] = [];
   for (const { reminder, notify } of dueReminders({ now, user, reminders })) {
     const result = await repos.reminders.save({ ...reminder, status: "delivered" });
     if (result.kind !== "saved") continue;
-    delivered.push({
-      id: reminder.id,
-      kind: reminder.kind,
-      title: titleOf(reminder, tasks),
-      scheduledFor: reminder.scheduledFor,
-      notify,
-    });
+    delivered.push(toEntry(reminder, notify));
   }
   // Whether any reminder is still to come, so the page asks for notification permission only when it matters.
   const upcoming = reminders.some((reminder) => reminder.status === "pending" && reminder.scheduledFor > now);
-  return { status: "delivered", delivered, recent: [], upcoming };
+  // Compared as instants: the database may return "…:00.000Z" where the rules wrote "…:00Z".
+  const since = Temporal.Instant.from(now).subtract(LISTED_FOR);
+  const isRecent = (reminder: Reminder) =>
+    Temporal.Instant.compare(Temporal.Instant.from(reminder.scheduledFor), since) >= 0;
+  const earlier = reminders
+    .filter((reminder) => reminder.status === "delivered" && isRecent(reminder))
+    .map((reminder) => toEntry(reminder, false));
+  const recent = [...earlier, ...delivered.map((entry) => ({ ...entry, notify: false }))].sort((a, b) =>
+    Temporal.Instant.compare(Temporal.Instant.from(a.scheduledFor), Temporal.Instant.from(b.scheduledFor)),
+  );
+  return { status: "delivered", delivered, recent, upcoming };
 }
