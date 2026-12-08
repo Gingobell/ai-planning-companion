@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { TaskStatus } from "@/domain/records";
 import type { ShownRecord, ShownReport } from "@/server/goals/apply";
+import { recordId } from "@/server/input-schemas";
 import { type Parsed } from "@/server/preferences/input";
 
 // Server actions are public endpoints, so every argument is checked here before it reaches the rules or the
@@ -22,12 +23,15 @@ export function parseTaskStatus(value: unknown): Parsed<TaskStatus> {
   return result.success ? { kind: "ok", value: result.data } : { kind: "invalid", error: INVALID };
 }
 
+const shown = z.object({ id: recordId, version: z.number().int().min(0) });
+const shownReport = shown.extend({ reportId: recordId });
+
 export function parseShown(value: unknown): Parsed<ShownRecord> {
-  void value;
-  throw new Error("not implemented");
+  const result = shown.safeParse(value);
+  return result.success ? { kind: "ok", value: result.data } : { kind: "invalid", error: INVALID };
 }
 
 export function parseShownReport(value: unknown): Parsed<ShownReport> {
-  void value;
-  throw new Error("not implemented");
+  const result = shownReport.safeParse(value);
+  return result.success ? { kind: "ok", value: result.data } : { kind: "invalid", error: INVALID };
 }

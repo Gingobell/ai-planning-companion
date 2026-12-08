@@ -131,3 +131,12 @@ Error: not implemented
       Tests  9 failed | 542 passed (551)
 exit code: 1
 
+=== Review fixes green ===
+Time: 2026-12-07 22:48 PST
+Base commit: 1c03330
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  48 passed (48)
+      Tests  551 passed (551)
+exit code: 0
+

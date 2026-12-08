@@ -53,11 +53,7 @@ export async function reportStepAction(shown: ShownReport, kind: string): Promis
   return withShown(parseShownReport(shown), (context, step) => reportStepProgress(context, step, report.value));
 }
 
-export async function correctStepAction(
-  shown: ShownReport,
-  _state: ActionState,
-  form: FormData,
-): Promise<ApplyResult> {
+export async function correctStepAction(shown: ShownReport, _state: ActionState, form: FormData): Promise<ApplyResult> {
   const status = parseTaskStatus(form.get("status"));
   if (status.kind === "invalid") return rejected(status.error);
   return withShown(parseShownReport(shown), (context, step) => correctStep(context, step, status.value));

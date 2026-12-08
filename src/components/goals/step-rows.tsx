@@ -83,7 +83,10 @@ function StepRowItem({ step }: { step: StepRow }) {
             aria-label={`Report progress on ${step.title}`}
             role="group"
           >
-            <ActionButton action={() => reportStepAction(report(step), "partial")} label={`Some progress on ${step.title}`}>
+            <ActionButton
+              action={() => reportStepAction(report(step), "partial")}
+              label={`Some progress on ${step.title}`}
+            >
               Some progress
             </ActionButton>
             <ActionButton action={() => reportStepAction(report(step), "blocker")} label={`${step.title} is blocked`}>

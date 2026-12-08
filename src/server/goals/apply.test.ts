@@ -9,7 +9,6 @@ import {
   correctStep,
   goalsView,
   rejectProposedStep,
-
   reportStepProgress,
 } from "@/server/goals/apply";
 

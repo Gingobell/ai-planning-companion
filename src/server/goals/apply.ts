@@ -14,6 +14,7 @@ const error = (message: string): ApplyResult => ({ status: "error", error: messa
 const NOT_SAVED = "Not saved, please try again.";
 const NOT_FOUND = "This item was not found. Reload the page and try again.";
 const STEP_CLOSED = "This step is already done or canceled. Use Correct to change it.";
+const CHANGED = "This was changed since you opened it. Reload to see the latest version and try again.";
 const ALREADY_ACCEPTED = "This step is already yours, so it cannot be rejected. Cancel it instead.";
 
 const isSaved = (result: SaveResult<unknown>) => result.kind === "saved";
@@ -36,6 +37,7 @@ export interface ShownReport extends ShownRecord {
 export async function acceptProposedStep(context: ApplyContext, shown: ShownRecord): Promise<ApplyResult> {
   const task = await context.repos.tasks.get(shown.id);
   if (task === undefined) return error(NOT_FOUND);
+  if (task.version !== shown.version) return error(CHANGED);
   const result = acceptStep(task);
   return result.kind === "unchanged" ? saved : saveTask(context, result.task);
 }
@@ -44,29 +46,33 @@ export async function acceptProposedStep(context: ApplyContext, shown: ShownReco
 export async function rejectProposedStep(context: ApplyContext, shown: ShownRecord): Promise<ApplyResult> {
   const task = await context.repos.tasks.get(shown.id);
   if (task === undefined) return error(NOT_FOUND);
+  if (task.version !== shown.version) return error(CHANGED);
   const result = rejectStep(task);
   if (result.kind === "refused") return error(ALREADY_ACCEPTED);
-  await context.repos.tasks.remove(result.taskId);
-  return saved;
+  // Removes only the version the page showed, so a step accepted in another tab meanwhile is kept.
+  return (await context.repos.tasks.remove(result.taskId, shown.version)) ? saved : error(CHANGED);
 }
 
-// One report id per version of the task, so the same report sent twice from one page saves once.
-const reportIdFor = (task: Task): Id => `${task.id}:report:${task.version}`;
-
-// Saves the report first and the task second; if the task cannot be saved, the report is removed again, so
+// A report the page already sent (a retry) is saved once. A partial or blocked report on a step already in
+// that state still records the work session, without changing the step. Saves the report first and the task second; if the task cannot be saved, the report is removed again, so
 // the change is saved completely or not at all. Then reminders are replanned, which removes pending
 // reminders of a completed or canceled step.
 async function saveProgress(
   context: ApplyContext,
-  task: Task,
+  shown: ShownReport,
   kind: ProgressReportKind,
-  result: ProgressResult,
+  progress: (task: Task) => ProgressResult,
 ): Promise<ApplyResult> {
-  if (result.kind === "rejected") return error(STEP_CLOSED);
-  if (result.kind === "unchanged") return saved;
   const { repos, now } = context;
+  if ((await repos.progressReports.get(shown.reportId)) !== undefined) return saved;
+  const task = await repos.tasks.get(shown.id);
+  if (task === undefined) return error(NOT_FOUND);
+  if (task.version !== shown.version) return error(CHANGED);
+  const result = progress(task);
+  if (result.kind === "rejected") return error(STEP_CLOSED);
+  if (result.kind === "unchanged" && kind === "correction") return saved;
   const report: Omit<ProgressReport, "userId"> = {
-    id: reportIdFor(task),
+    id: shown.reportId,
     version: 0,
     taskId: task.id,
     kind,
@@ -74,6 +80,7 @@ async function saveProgress(
     reportedAt: now,
   };
   if (!isSaved(await repos.progressReports.save(report))) return error(NOT_SAVED);
+  if (result.kind === "unchanged") return saved;
   if (!isSaved(await repos.tasks.save(result.task))) {
     await repos.progressReports.remove(report.id);
     return error(NOT_SAVED);
@@ -87,21 +94,18 @@ export async function reportStepProgress(
   shown: ShownReport,
   kind: Exclude<ProgressReportKind, "correction">,
 ): Promise<ApplyResult> {
-  const task = await context.repos.tasks.get(shown.id);
-  if (task === undefined) return error(NOT_FOUND);
-  return saveProgress(context, task, kind, applyProgressReport(task, { kind }));
+  return saveProgress(context, shown, kind, (task) => applyProgressReport(task, { kind }));
 }
 
 export async function correctStep(context: ApplyContext, shown: ShownReport, status: TaskStatus): Promise<ApplyResult> {
-  const task = await context.repos.tasks.get(shown.id);
-  if (task === undefined) return error(NOT_FOUND);
-  return saveProgress(context, task, "correction", correctTaskStatus(task, status));
+  return saveProgress(context, shown, "correction", (task) => correctTaskStatus(task, status));
 }
 
 // Only the user's own confirmation completes a goal (PRD Section 6).
 export async function confirmGoal(context: ApplyContext, shown: ShownRecord): Promise<ApplyResult> {
   const goal = await context.repos.goals.get(shown.id);
   if (goal === undefined) return error(NOT_FOUND);
+  if (goal.version !== shown.version) return error(CHANGED);
   const result = confirmGoalCompleted(goal);
   if (result.kind === "unchanged") return saved;
   return isSaved(await context.repos.goals.save(result.goal)) ? saved : error(NOT_SAVED);
@@ -121,7 +125,7 @@ export interface GoalsView {
 }
 
 // What the page shows: active goals with their steps (completed steps stay listed), tasks without a goal,
-// and completed goals last.
+// then completed and canceled goals.
 export function goalsView(goals: Goal[], tasks: Task[]): GoalsView {
   const entry = (goal: Goal): GoalEntry => ({
     goal,
@@ -132,6 +136,6 @@ export function goalsView(goals: Goal[], tasks: Task[]): GoalsView {
     active: goals.filter((goal) => goal.status === "active").map(entry),
     otherTasks: tasks.filter((task) => task.goalId === undefined),
     completed: goals.filter((goal) => goal.status === "completed").map(entry),
-    canceled: [],
+    canceled: goals.filter((goal) => goal.status === "canceled").map(entry),
   };
 }
