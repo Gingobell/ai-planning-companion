@@ -38,6 +38,7 @@ import {
   captureSystemPrompt,
   type CaptureExtractionOutput,
 } from "@/server/chat/capture-schema";
+import { markCheckInsAnswered } from "@/server/chat/check-in";
 import {
   replyPrompt,
   replySchema,
@@ -114,7 +115,7 @@ function describeDate(at: string, timeZone: string): string {
 }
 
 // A time as the user reads it, such as "10:00 AM".
-function describeTime(at: string, timeZone: string): string {
+export function describeTime(at: string, timeZone: string): string {
   return Temporal.Instant.from(at)
     .toZonedDateTimeISO(timeZone)
     .toLocaleString("en-US", { hour: "numeric", minute: "2-digit" });
@@ -351,6 +352,8 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
     createdAt: now,
   });
   if (!isKept(saved)) return { kind: "save-failed" };
+  // Any message the user sends answers the day's delivered check-ins, even if the reply then fails (#23 R8).
+  await markCheckInsAnswered({ repos, now, timeZone });
 
   const tasksBefore = await repos.tasks.list();
   const titleOf = (taskId: Id | undefined, tasks: Task[]) => tasks.find((task) => task.id === taskId)?.title ?? "";
