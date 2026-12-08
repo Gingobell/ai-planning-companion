@@ -1,4 +1,4 @@
-import type { Goal, Id, ProgressReport, ProgressReportKind, Task, TaskStatus } from "@/domain/records";
+import type { Deadline, Goal, Id, ProgressReport, ProgressReportKind, Task, TaskStatus } from "@/domain/records";
 import type { SaveResult } from "@/domain/repositories";
 import { goalProgress, confirmGoalCompleted, type GoalProgress } from "@/domain/progress/goal-progress";
 import { applyProgressReport, correctTaskStatus, type ProgressResult } from "@/domain/progress/task-progress";
@@ -138,4 +138,22 @@ export function goalsView(goals: Goal[], tasks: Task[]): GoalsView {
     completed: goals.filter((goal) => goal.status === "completed").map(entry),
     canceled: goals.filter((goal) => goal.status === "canceled").map(entry),
   };
+}
+
+// Stub for the red step.
+export async function changeGoalCategory(
+  context: ApplyContext,
+  shown: ShownRecord,
+  category: string,
+): Promise<ApplyResult> {
+  void context;
+  void shown;
+  void category;
+  throw new Error("not implemented");
+}
+
+export function deadlineText(deadline: Deadline | undefined, timeZone: string): string {
+  void deadline;
+  void timeZone;
+  throw new Error("not implemented");
 }

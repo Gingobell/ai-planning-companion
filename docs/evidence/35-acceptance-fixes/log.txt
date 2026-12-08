@@ -1,0 +1,37 @@
+Acceptance round 1 (#35) fixes on the Goals page: show deadlines (A1) and edit categories (A2).
+=== goals deadline and category red ===
+Time: 2026-12-08 14:14 PST
+Base commit: 1397610
+$ npx vitest run
+    158|   throw new Error("not implemented");
+       |         ^
+    159| }
+    160|
+ ❯ src/server/goals/apply.test.ts:274:12
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/7]⎯
+ FAIL  src/server/goals/apply.test.ts > deadline text (acceptance A1) > shows an agreed deadline as a target date
+Error: not implemented
+ ❯ deadlineText src/server/goals/apply.ts:158:9
+    156|   void deadline;
+    157|   void timeZone;
+    158|   throw new Error("not implemented");
+       |         ^
+    159| }
+    160|
+ ❯ src/server/goals/apply.test.ts:278:12
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/7]⎯
+ FAIL  src/server/goals/apply.test.ts > deadline text (acceptance A1) > says when there is no deadline
+Error: not implemented
+ ❯ deadlineText src/server/goals/apply.ts:158:9
+    156|   void deadline;
+    157|   void timeZone;
+    158|   throw new Error("not implemented");
+       |         ^
+    159| }
+    160|
+ ❯ src/server/goals/apply.test.ts:284:12
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/7]⎯
+ Test Files  1 failed | 50 passed (51)
+      Tests  7 failed | 583 passed (590)
+exit code: 1
+
