@@ -1,0 +1,25 @@
+security-reviewer run on PR #83 (feat: today and week views, #15)
+
+Date: 2026-12-06
+Target: branch feat/today-week merged with main, plus the review fixes (canceled tasks left out, DST end minute,
+empty days in the wide grid, block labels). Definition of Done item 11, asked for in Jingyi's review.
+How: the security-reviewer sub-agent read `git diff origin/main...HEAD` and `git diff HEAD` (4 tool uses,
+about 20 seconds).
+
+== Report (shortened) ==
+
+Verdict: no findings.
+
+- A01: loadSchedule reads only through the signed-in user's scoped repositories; both pages get them from
+  getCurrentUser() and show "Please sign in again." without a session; no user id from the request.
+- A01, A03: BlockEditor and EditStatus send only a block id, a version and new times (Undo sends nothing); the
+  #16 actions check them with zod and look the block up through scoped repositories, so another account's block
+  is not found and a stale version is refused.
+- A03: ?week= accepts only a real YYYY-MM-DD date and otherwise falls back to the current week; the Previous and
+  Next links use the parsed date.
+- A03: no dangerouslySetInnerHTML; titles, including the new aria-label, are escaped text.
+- A02, A09: no logging or secrets added. A04: moving a block never changes the deadline. A05, A06, A08: no
+  packages, migrations, workflows or settings added.
+
+Not checked: npm audit (run by the CI security job), Vercel settings, and the #16 editing code beyond how this PR
+calls it.
