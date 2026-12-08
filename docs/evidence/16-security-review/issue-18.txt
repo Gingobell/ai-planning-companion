@@ -1,0 +1,44 @@
+Real run of the security-reviewer instructions on issue #18 (#41, course security gate 3)
+
+Date: 2026-12-08
+Target: branch feat/goal-steps (issue #18, propose steps for a goal), before its pull request, against
+origin/main at 5de517a, branch head bc6a952
+How: this session was opened outside the repository, so .claude/agents/ was not loaded as a named sub-agent. A
+read-only general-purpose sub-agent was told to read .claude/agents/security-reviewer.md and follow it exactly,
+on git diff origin/main...feat/goal-steps (13 tool uses, about 1.5 minutes). npm audit was not run because
+package.json and the lockfile did not change. The report below is condensed and translated from its output; the
+verdict and the checked areas are unchanged.
+
+== Report ==
+
+Verdict: no findings.
+
+Checked:
+- A01 access control: captureMessage still reads and writes only through current.repos, the repositories that
+  scopeToUser binds to the session's user. The model's existingGoalIndex can only point at one of the user's own
+  active goals from repos.goals.list(), and goalIndex only at a goal saved from the same message; goalOf checks
+  status "active" again. messageId is checked with z.uuid(). Step ids (<messageId>:step:<n>) cannot collide with
+  the existing :goal: and :task: ids.
+- A03 injection and model output: steps pass the zod schema first, then planGoalSteps: titles are trimmed and
+  capped at MAX_TEXT_LENGTH, isValidMinutes keeps only whole minutes from 1 to MAX_MINUTES, at most five steps
+  per goal, and repeated titles are dropped ignoring case. Every write goes through Drizzle's parameterized
+  queries. There is no dangerouslySetInnerHTML in src. The new "Active goals" list in the prompt holds only the
+  user's own goal titles and gives no extra authority.
+- A04 insecure design: steps are always saved with acceptance "proposed", no deadline, remindersEnabled false
+  and estimateSource "assistant". nextSchedulingSteps skips proposed tasks, so a step gets no question and no
+  time block. A retry reuses the same ids, and saveVersioned at version 0 returns a conflict for a record that
+  exists, so later user edits are never overwritten and nothing is saved twice. Saves come before the reply, and
+  the steps named in the reply are read back from the saved records.
+- A02, A05, A09: no new secret, process.env, NEXT_PUBLIC_ value or console call in the diff. No change to
+  .claude/, .github/, .mcp.json or the migrations. docs/evidence/24-goal-steps/log.txt holds only test names and
+  assertion output, no credentials or real conversations.
+- A07, A08, A10: no new page or action entry point, no schema migration, and no server-side fetch of a URL.
+
+Not checked: npm audit (no dependency change); Vercel and Neon settings and the Gitleaks result in CI;
+answerQuestion and answerBlock end to end (unchanged here; both still check their input with action-input.ts
+before getCurrentUser(), like sendMessage); whether the Goals page from #81 really accepts and rejects proposed
+steps, which is a feature question outside security.
+
+== Outcome ==
+
+No fixes needed.

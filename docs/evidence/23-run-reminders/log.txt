@@ -1,0 +1,91 @@
+Evidence for running reminders and check-ins (#23), plan docs/plans/run-reminders.md. #23 is not in the TDD feature list; tests are still written first.
+=== R1-R4, R6 red ===
+Time: 2026-12-07 23:10 PST
+Base commit: 5de517a
+$ npx vitest run
+     22|
+ ❯ delivered src/server/reminders/deliver.test.ts:66:24
+ ❯ src/server/reminders/deliver.test.ts:107:23
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/13]⎯
+ FAIL  src/server/reminders/deliver.test.ts > unanswered check-ins (R4) > adds no reminder or message after a check-in and leaves it unanswered
+Error: not implemented
+ ❯ deliverDueReminders src/server/reminders/deliver.ts:20:9
+     18| export async function deliverDueReminders(context: ApplyContext): Prom…
+     19|   void context;
+     20|   throw new Error("not implemented");
+       |         ^
+     21| }
+     22|
+ ❯ delivered src/server/reminders/deliver.test.ts:66:24
+ ❯ src/server/reminders/deliver.test.ts:115:11
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/13]⎯
+ FAIL  src/server/reminders/deliver.test.ts > account isolation (R6) > never delivers another account's reminders
+Error: not implemented
+ ❯ deliverDueReminders src/server/reminders/deliver.ts:20:9
+     18| export async function deliverDueReminders(context: ApplyContext): Prom…
+     19|   void context;
+     20|   throw new Error("not implemented");
+       |         ^
+     21| }
+     22|
+ ❯ delivered src/server/reminders/deliver.test.ts:66:24
+ ❯ src/server/reminders/deliver.test.ts:129:11
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/13]⎯
+ Test Files  2 failed | 45 passed (47)
+      Tests  13 failed | 526 passed (539)
+exit code: 1
+
+Note: the first R1 test also asserted that every saved reminder was delivered; check-ins of the next days in the 7-day horizon stay pending, so the assertion now covers the two reminders due at 09:00 only.
+=== R1-R4, R6 green ===
+Time: 2026-12-07 23:13 PST
+Base commit: 3584297
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  47 passed (47)
+      Tests  539 passed (539)
+exit code: 0
+
+=== R5 recent reminders red (found in the preview check: a check-in delivered just before the browser closed was gone after reopening) ===
+Time: 2026-12-07 23:33 PST
+Base commit: 4e3dfe0
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ ❯ src/server/reminders/deliver.test.ts (10 tests | 1 failed) 58ms
+     × returns reminders delivered in the last 12 hours on later calls, without notifying again 5ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  src/server/reminders/deliver.test.ts > still listed after a reload (R5) > returns reminders delivered in the last 12 hours on later calls, without notifying again
+AssertionError: expected [] to deeply equal [ [ 'Daily check-in', false ], …(1) ]
+- Expected
++ Received
+- [
+-   [
+-     "Daily check-in",
+-     false,
+-   ],
+-   [
+-     "Write the essay",
+-     false,
+-   ],
+- ]
++ []
+ ❯ src/server/reminders/deliver.test.ts:120:77
+    118|     expect(later).toMatchObject({ status: "delivered", delivered: [] }…
+    119|     if (later.status !== "delivered") return;
+    120|     expect(later.recent.map((entry) => [entry.title, entry.notify]).so…
+       |                                                                             ^
+    121|       ["Daily check-in", false],
+    122|       ["Write the essay", false],
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+ Test Files  1 failed | 46 passed (47)
+      Tests  1 failed | 540 passed (541)
+exit code: 1
+
+=== R5 recent reminders green ===
+Time: 2026-12-07 23:34 PST
+Base commit: 4e3dfe0
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  47 passed (47)
+      Tests  541 passed (541)
+exit code: 0
+
