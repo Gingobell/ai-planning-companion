@@ -1444,6 +1444,12 @@ describe("templateReply: proposed steps (#18)", () => {
     expect(replySystemPrompt()).toContain("stepsProposed");
     expect(replySystemPrompt()).toContain("my estimate");
   });
+
+  it("S4: gives the model the closing sentence to say to the user, so it does not repeat the instruction", () => {
+    expect(replySystemPrompt()).toContain(
+      "You can accept, edit or reject each step on the Goals page; nothing is planned until you accept one.",
+    );
+  });
 });
 
 describe("captureMessage: help when the user feels stuck (#19)", () => {
