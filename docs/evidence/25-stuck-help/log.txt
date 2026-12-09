@@ -1,0 +1,67 @@
+Help when the user feels stuck (#19). Not a TDD-list feature: tests were written before the implementation,
+run against an empty stub (listedTasks, difficultyQuestions and applyDifficultyAnswers returning nothing, an empty
+question wording, no difficultyAnswers in the reply), then the code was written.
+Base: origin/feat/goal-steps bc6a952 (#18). Branch feat/stuck-help.
+
+== 2026-12-08 Tests first, before the implementation (stub only, typecheck passes)
+Commit: 9c54fed test: help when the user feels stuck (#19)
+$ npx vitest run src/domain/clarification/difficulty-question.test.ts src/server/chat/capture-message.test.ts
+     × H4: lists only accepted tasks that are not finished, in id order
+     × H4: lists at most 30 tasks
+     × H1: a stuck task gets one difficulty question and nothing else
+     × H1: a task with an open difficulty question, or named twice, is asked about once
+     × H1: a task can be asked about again once the earlier question was answered
+     × H2: an explained difficulty marks the question answered and proposes the smaller step under the task
+     × H2: a step for a task without a goal has no goal, and an invalid estimate is dropped
+     × H2: an empty or too long step title saves no step, but the question is still answered
+     × H3: a reported blocker marks the task blocked through the progress rules and records the report
+     × H3: a completed task is not changed and gets no step; an already blocked task gets no second report
+     × H4: answers to another topic, an answered question, an unknown number or a repeat are ignored
+     × H1, H4: a stuck message saves one difficulty question before the reply, suggests nothing, changes no status
+     × H1: a task with an open difficulty question is not asked about again, and a retry saves nothing twice
+     × H2: an explained difficulty proposes a smaller step under the task, with only the assistant's estimate
+     × H3: only a reported blocker marks the task blocked, through the progress rules, with a blocker report
+     × H3: an explanation without a blocker changes no status and saves no report
+     × H5: the difficulty question asks only what makes the task hard
+     × H5: a smaller step is a suggestion with the assistant's estimate, and a blocked task says where to change it
+     × H5: tells the models to ask before suggesting, and to set a blocker only when the user reports one
+⎯⎯⎯⎯⎯⎯ Failed Tests 19 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: expected [] to deeply equal [ 'a', 'b', 'c' ]
+AssertionError: expected [] to have a length of 30 but got +0
+AssertionError: expected [] to deeply equal [ { id: 'msg-1:difficulty:0', …(6) } ]
+AssertionError: expected [] to deeply equal [ 'task-essay' ]
+AssertionError: expected [] to have a length of 1 but got +0
+AssertionError: expected [] to deeply equal [ { id: 'msg-1:difficulty:0', …(6) } ]
+AssertionError: expected undefined to match object { parentTaskId: 'task-essay', …(2) }
+AssertionError: expected [] to have a length of 1 but got +0
+AssertionError: expected [] to deeply equal [ { id: 'task-resume', …(9) } ]
+AssertionError: expected [] to have a length of 1 but got +0
+AssertionError: expected [] to deeply equal [ 'msg-1:difficulty:0' ]
+AssertionError: expected 'Current local date and time: 2026-11-…' to contain 'Open tasks:\n0. Update my resume'
+AssertionError: expected [] to deeply equal [ 'msg-1:difficulty:0' ]
+AssertionError: expected 'Current local date and time: 2026-11-…' to contain '0. What makes "Update my resume" hard'
+AssertionError: expected { id: 'task-resume', …(9) } to match object { status: 'blocked', version: 1 }
+AssertionError: expected undefined to be 'answered' // Object.is equality
+AssertionError: expected [ '' ] to deeply equal [ Array(1) ]
+AssertionError: expected 'I did not find a goal or task in that…' to contain '"Outline one paragraph" (my estimate:…'
+AssertionError: expected 'You extract goals and tasks from one …' to contain 'stuck'
+ Test Files  2 failed (2)
+      Tests  19 failed | 74 passed (93)
+Two guard cases pass on the stub, as the protocol allows: "without a blocker the task keeps its status and no
+report is saved" (domain) and "the stuck message's saved result does not count the later smaller step as one of
+its tasks" (chat). Every other new case fails on the missing behavior.
+
+== 2026-12-08 After the implementation
+Commit: 522c029 feat: ask about the difficulty and propose a smaller step when the user is stuck (#19)
+$ npx vitest run src/domain/clarification/difficulty-question.test.ts src/server/chat/capture-message.test.ts
+ Test Files  2 passed (2)
+      Tests  93 passed (93)
+Two test mistakes were fixed while writing the implementation, without changing what they check:
+- H3 blocker: the expected task version was 1, but the task is saved once by the test (version 1) and once when
+  it is blocked (version 2).
+- H2 saved result: the answer message gave the fake model no result for the reply wording. On the stub the answer
+  was refused as invalid output before the reply step, which is why this guard passed there.
+$ npm test
+ Test Files  47 passed (47)
+      Tests  564 passed (564)
+typecheck, lint, format:check and build pass.

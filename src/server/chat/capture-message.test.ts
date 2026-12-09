@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { ExtractedItem } from "@/domain/capture/plan-capture";
-import type { Preference } from "@/domain/records";
+import type { Preference, Task } from "@/domain/records";
 import type { DeadlineAnswer } from "@/domain/clarification/deadline-questions";
 import { editTask } from "@/domain/editing/edit-task";
 import { createPostgresRepositories } from "@/data/postgres/repositories";
@@ -11,6 +11,7 @@ import { scopeToUser, type ScopedRepositories } from "@/data/scoped-repositories
 import { createFakeLanguageModel } from "@/llm/fake-language-model";
 import type { GenerateJsonResult } from "@/llm/language-model";
 import { captureMessage, templateReply, type CaptureMessageInput } from "@/server/chat/capture-message";
+import { captureSystemPrompt } from "@/server/chat/capture-schema";
 import type { ReplyFacts } from "@/server/chat/reply-schema";
 import { replySystemPrompt } from "@/server/chat/reply-schema";
 
@@ -1467,5 +1468,203 @@ describe("templateReply: proposed steps (#18)", () => {
     expect(replySystemPrompt()).toContain(
       "You can accept, edit or reject each step on the Goals page; nothing is planned until you accept one.",
     );
+  });
+});
+
+describe("captureMessage: help when the user feels stuck (#19)", () => {
+  const RESUME: Task = {
+    id: "task-resume",
+    userId: ALICE,
+    version: 0,
+    title: "Update my resume",
+    category: "Career",
+    goalId: "goal-intern",
+    priority: "high",
+    status: "in-progress",
+    remindersEnabled: false,
+    acceptance: "accepted",
+  };
+  const QUESTION = "msg-1:difficulty:0";
+  const STEP = `${QUESTION}:step`;
+  const ASKED = 'What makes "Update my resume" hard right now?';
+  const stuckOn = (taskIndex: number): GenerateJsonResult => ({
+    kind: "ok",
+    value: { items: [], stuck: [{ taskIndex }] },
+  });
+  const explained = (extra: Record<string, unknown> = {}): GenerateJsonResult => ({
+    kind: "ok",
+    value: { items: [], answers: [{ questionIndex: 0, reply: "explained", statedByUser: true, ...extra }] },
+  });
+  const replyFacts = (requests: { system: string; prompt: string }[]): ReplyFacts =>
+    JSON.parse(requests.filter((request) => request.system === replySystemPrompt()).at(-1)?.prompt ?? "{}");
+  const replyOf = (result: Awaited<ReturnType<typeof captureMessage>>) =>
+    result.kind === "captured" ? result.reply : "";
+
+  beforeEach(async () => {
+    await repos.goals.save({
+      id: "goal-intern",
+      userId: ALICE,
+      version: 0,
+      title: "Land a summer internship",
+      category: "Career",
+      horizon: "long",
+      status: "active",
+    });
+    await repos.tasks.save(RESUME);
+    await repos.tasks.save({ ...RESUME, id: "task-done", title: "Old lab", goalId: undefined, status: "completed" });
+    await repos.tasks.save({ ...RESUME, id: "task-idea", title: "Maybe learn Go", acceptance: "proposed" });
+  });
+
+  const askFirst = () => send("msg-1", "I'm stuck on my resume.", [stuckOn(0), NO_PHRASING]).result;
+
+  it("H1, H4: a stuck message saves one difficulty question before the reply, suggests nothing, changes no status", async () => {
+    const { result, requests } = send("msg-1", "I'm stuck on my resume.", [stuckOn(0), NO_PHRASING]);
+    const outcome = await result;
+
+    expect(requests[0]?.prompt).toContain("Open tasks:\n0. Update my resume");
+    expect(requests[0]?.prompt).not.toContain("Old lab");
+    expect(requests[0]?.prompt).not.toContain("Maybe learn Go");
+    expect(await repos.openQuestions.list()).toEqual([
+      expect.objectContaining({
+        id: QUESTION,
+        topic: "difficulty",
+        taskId: RESUME.id,
+        status: "open",
+        askedIn: "msg-1:reply",
+        question: ASKED,
+      }),
+    ]);
+    expect(replyFacts(requests).questions).toEqual([{ topic: "difficulty", task: "Update my resume" }]);
+    expect(replyOf(outcome)).toBe(ASKED);
+    expect((await repos.tasks.get(RESUME.id))?.status).toBe("in-progress");
+    expect(await repos.tasks.list()).toHaveLength(3);
+  });
+
+  it("H1: a task with an open difficulty question is not asked about again, and a retry saves nothing twice", async () => {
+    await askFirst();
+    await send("msg-1", "I'm stuck on my resume.", [stuckOn(0), NO_PHRASING]).result;
+    await send("msg-2", "Still stuck on the resume.", [stuckOn(0), NO_PHRASING]).result;
+    expect((await repos.openQuestions.list()).map((question) => question.id)).toEqual([QUESTION]);
+  });
+
+  it("H2: an explained difficulty proposes a smaller step under the task, with only the assistant's estimate", async () => {
+    await askFirst();
+    const { result, requests } = send("msg-2", "I don't know where to start.", [
+      explained({ smallerStep: { title: "Write one bullet for the last job", minutes: 20 } }),
+      NO_PHRASING,
+    ]);
+    const outcome = await result;
+
+    expect(requests[0]?.prompt).toContain(`0. What makes "Update my resume" hard`);
+    expect(await repos.tasks.get(STEP)).toMatchObject({
+      title: "Write one bullet for the last job",
+      parentTaskId: RESUME.id,
+      goalId: "goal-intern",
+      category: "Career",
+      acceptance: "proposed",
+      estimatedMinutes: 20,
+      estimateSource: "assistant",
+    });
+    expect(await repos.tasks.get(STEP)).not.toHaveProperty("deadline");
+    expect((await repos.openQuestions.get(QUESTION))?.status).toBe("answered");
+    expect((await repos.openQuestions.list()).filter((question) => question.taskId === STEP)).toEqual([]);
+    expect(await repos.timeBlocks.list()).toEqual([]);
+    expect(outcome).toMatchObject({ kind: "captured", tasks: [], steps: [] });
+    expect(replyFacts(requests).difficultyAnswers).toEqual([
+      { task: "Update my resume", smallerStep: { title: "Write one bullet for the last job", estimate: "20 minutes" } },
+    ]);
+    expect(replyOf(outcome)).toContain('"Write one bullet for the last job" (my estimate: 20 minutes)');
+    expect(replyOf(outcome)).toContain("Goals page");
+    expect((await repos.tasks.get(RESUME.id))?.status).toBe("in-progress");
+  });
+
+  it("H2: the stuck message's saved result does not count the later smaller step as one of its tasks", async () => {
+    await askFirst();
+    await send("msg-2", "I don't know where to start.", [
+      explained({ smallerStep: { title: "Write one bullet" } }),
+      NO_PHRASING,
+    ]).result;
+    expect(await send("msg-1", "I'm stuck on my resume.", []).result).toMatchObject({ tasks: [], steps: [] });
+  });
+
+  it("H3: only a reported blocker marks the task blocked, through the progress rules, with a blocker report", async () => {
+    await askFirst();
+    const { result, requests } = send("msg-2", "I'm waiting on my advisor's feedback.", [
+      explained({ blocker: { note: "Waiting on the advisor's feedback" } }),
+      NO_PHRASING,
+    ]);
+    const outcome = await result;
+
+    expect(await repos.tasks.get(RESUME.id)).toMatchObject({ status: "blocked", version: 2 });
+    expect(await repos.progressReports.list()).toEqual([
+      expect.objectContaining({
+        id: `${QUESTION}:report`,
+        taskId: RESUME.id,
+        kind: "blocker",
+        note: "Waiting on the advisor's feedback",
+        reportedAt: NOW,
+      }),
+    ]);
+    expect(replyFacts(requests).difficultyAnswers).toEqual([{ task: "Update my resume", blocked: true }]);
+    expect(replyOf(outcome)).toContain('marked "Update my resume" as blocked');
+  });
+
+  it("H3: an explanation without a blocker changes no status and saves no report", async () => {
+    await askFirst();
+    await send("msg-2", "It just feels like a lot.", [explained(), NO_PHRASING]).result;
+    expect((await repos.tasks.get(RESUME.id))?.status).toBe("in-progress");
+    expect(await repos.progressReports.list()).toEqual([]);
+    expect((await repos.openQuestions.get(QUESTION))?.status).toBe("answered");
+  });
+});
+
+describe("templateReply and prompts: help when the user feels stuck (#19)", () => {
+  const facts: ReplyFacts = {
+    userMessage: "I'm stuck",
+    saved: { goals: [], tasks: [] },
+    deadlinesSet: [],
+    estimatesSet: [],
+    blocksProposed: [],
+    blocksBooked: [],
+    blocksNotBooked: [],
+    noFit: [],
+    questions: [],
+  };
+
+  it("H5: the difficulty question asks only what makes the task hard", () => {
+    const { reply, questions } = templateReply({
+      ...facts,
+      questions: [{ topic: "difficulty", task: "Write the essay" }],
+    });
+    expect(questions).toEqual(['What makes "Write the essay" hard right now?']);
+    expect(reply).toBe('What makes "Write the essay" hard right now?');
+  });
+
+  it("H5: a smaller step is a suggestion with the assistant's estimate, and a blocked task says where to change it", () => {
+    const { reply } = templateReply({
+      ...facts,
+      difficultyAnswers: [
+        { task: "Write the essay", smallerStep: { title: "Outline one paragraph", estimate: "15 minutes" } },
+        { task: "Update my resume", blocked: true },
+      ],
+    });
+    expect(reply).toContain('"Outline one paragraph" (my estimate: 15 minutes)');
+    expect(reply).toContain("accept or reject it on the Goals page");
+    expect(reply).toContain('marked "Update my resume" as blocked');
+    expect(reply).not.toContain("I did not find a goal or task");
+  });
+
+  it("H5: tells the models to ask before suggesting, and to set a blocker only when the user reports one", () => {
+    expect(captureSystemPrompt()).toContain("stuck");
+    expect(captureSystemPrompt()).toContain("blocker");
+    expect(replySystemPrompt()).toContain("difficulty");
+    expect(replySystemPrompt()).toContain("difficultyAnswers");
+  });
+
+  it("H5: gives the reply model the sentences to say for a smaller step and a blocked task", () => {
+    expect(replySystemPrompt()).toContain(
+      "You can accept or reject it on the Goals page; nothing changes until you accept it.",
+    );
+    expect(replySystemPrompt()).toContain("I marked TASK as blocked; you can change that on the Goals page.");
   });
 });
