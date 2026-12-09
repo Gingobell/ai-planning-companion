@@ -6,7 +6,8 @@ export interface ScheduleItem extends TimeInterval {
   id: Id;
   kind: "task" | "proposed" | "fixed";
   title: string;
-  // Task blocks only: the saved version, sent back with an edit so a stale page never overwrites a newer change.
+  // Task blocks and fixed commitments: the saved version, sent back with an edit so a stale page never overwrites
+  // a newer change.
   version?: number;
 }
 
