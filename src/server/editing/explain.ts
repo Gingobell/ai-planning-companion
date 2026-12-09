@@ -1,5 +1,6 @@
 import type { BlockConflict } from "@/domain/editing/edit-block";
 import type { TaskConflict } from "@/domain/editing/edit-task";
+import type { PlannedConflict } from "@/domain/editing/chat-changes";
 import type { UndoConflict } from "@/domain/editing/undo-edit";
 import type { Task } from "@/domain/records";
 import { describeBlock, describeDeadline } from "@/server/chat/capture-message";
@@ -70,6 +71,27 @@ export function explainUndoConflict(conflict: UndoConflict, context: ExplainCont
       return conflict.conflict.reason === "blocks-after-deadline"
         ? `Can't undo. ${name} now has a block that ends after its earlier deadline, ${describeBlock(conflict.conflict.block, context.timeZone)}.`
         : "Can't undo. The task now has time blocks, so it needs a deadline.";
+    }
+  }
+}
+
+// Why a listed chat change (#17) could not be applied when the user confirmed it.
+export function explainPlannedConflict(conflict: PlannedConflict, context: ExplainContext): string {
+  switch (conflict.reason) {
+    case "changed-since":
+      return "I did not make these changes, because the plan changed after I listed them. Ask me again.";
+    case "block-time":
+      return `I did not make these changes. ${explainBlockConflict(conflict.conflict, context)}`;
+    case "task-deadline": {
+      const inner = conflict.conflict;
+      const task = context.tasks.find(
+        (candidate) => inner.reason === "blocks-after-deadline" && candidate.id === inner.block.taskId,
+      );
+      const reason =
+        task === undefined
+          ? "A task would be left with blocks after its deadline."
+          : explainTaskConflict(task, inner, context);
+      return `I did not make these changes. ${reason}`;
     }
   }
 }

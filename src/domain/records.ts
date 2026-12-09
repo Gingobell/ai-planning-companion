@@ -165,8 +165,10 @@ export type EditedRecord =
   { target: "task"; before?: Task; after?: Task } | { target: "time-block"; before?: TimeBlock; after?: TimeBlock };
 
 // A direct edit the user can undo (PRD Section 6 "Plan changes"). Only the latest applied edit can be undone.
+// A proposed edit is a list of changes made in chat that waits for the user to confirm it (#17); its `before`
+// records carry the versions the list was made from.
 export interface PlanEdit extends OwnedRecord {
   changes: EditedRecord[];
   madeAt: string;
-  status: "applied" | "undone";
+  status: "applied" | "undone" | "proposed";
 }

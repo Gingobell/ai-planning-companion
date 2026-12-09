@@ -1,7 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { answerBlock, answerQuestion, sendMessage, type SendMessageResult } from "@/server/chat/actions";
+import {
+  answerBlock,
+  answerPlanChanges,
+  answerQuestion,
+  sendMessage,
+  type SendMessageResult,
+} from "@/server/chat/actions";
+import { undoLastEditAction } from "@/server/editing/actions";
 
 export interface AskedQuestion {
   id: string;
@@ -25,6 +32,12 @@ export interface ProposedBlock {
   shorterSession?: string;
 }
 
+// Changes to the saved plan made in chat that wait for Apply changes (#17), each as the user reads it.
+export interface ProposedPlanChanges {
+  id: string;
+  items: string[];
+}
+
 const focusComposer = () => document.getElementById("composer")?.focus();
 
 const PRIMARY =
@@ -44,8 +57,20 @@ interface Decision {
 // Answers under the reply that asked (DESIGN.md section 10). Proposals that change the plan are decision
 // cards with Accept and Another time: a target date, an effort estimate (labeled Estimate) and a time block.
 // Other questions list likely answers, numbered, ending with "Type my own answer". Typing always works too.
-export function QuestionAnswers({ questions, blocks = [] }: { questions: AskedQuestion[]; blocks?: ProposedBlock[] }) {
+export function QuestionAnswers({
+  questions,
+  blocks = [],
+  planChanges,
+  undo: undoState,
+}: {
+  questions: AskedQuestion[];
+  blocks?: ProposedBlock[];
+  planChanges?: ProposedPlanChanges;
+  // The reply made a change at once, which the user can undo (PRD Section 6 "Plan changes"), or already did.
+  undo?: "available" | "done";
+}) {
   const [error, setError] = useState<string | null>(null);
+  const [undone, setUndone] = useState(false);
   const [pending, startTransition] = useTransition();
   // One message id per answer, kept until it succeeds, so a retry saves nothing twice (PRD Section 7).
   const ids = useRef(new Map<string, string>());
@@ -102,6 +127,23 @@ export function QuestionAnswers({ questions, blocks = [] }: { questions: AskedQu
         answerBlock({ label: "Another time", messageId, blockId: block.id, start: block.start, reply: "another-time" }),
     })),
   ];
+
+  // Undo is not a chat message: it calls the same action as Undo on the Today and Week pages.
+  function undo() {
+    if (pending) return;
+    startTransition(async () => {
+      const result = await undoLastEditAction();
+      if (result.status === "saved") {
+        setUndone(true);
+        setError(null);
+      } else {
+        setError(result.error);
+      }
+    });
+  }
+
+  const answerChanges = (list: ProposedPlanChanges, label: string, reply: "confirm" | "decline") =>
+    run(`${list.id}:${reply}`, (messageId) => answerPlanChanges({ label, messageId, proposalId: list.id, reply }));
 
   const say = (key: string, text: string) => () => run(key, (messageId) => sendMessage({ text, messageId }));
   const openEnded = questions.filter((question) => question.proposed === undefined);
@@ -226,6 +268,52 @@ export function QuestionAnswers({ questions, blocks = [] }: { questions: AskedQu
           </div>
         </section>
       ))}
+      {planChanges !== undefined && (
+        <section
+          aria-label="Changes to your plan"
+          className="flex flex-col gap-s3 rounded-lg border border-accent-line bg-surface p-s4"
+        >
+          <div className="flex flex-wrap items-center gap-s2">
+            <span className="inline-flex h-control-xs items-center self-center rounded-pill bg-blue-soft px-pad-xs text-xs leading-none font-semibold text-blue">
+              Suggestion
+            </span>
+            <span className="min-w-0 text-sm break-words text-muted">Changes to your plan, not made yet</span>
+          </div>
+          <ul className="flex list-disc flex-col gap-s1 pl-s4 text-base break-words text-ink">
+            {planChanges.items.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap items-center gap-s2">
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => answerChanges(planChanges, "Apply changes", "confirm")}
+              className={PRIMARY}
+            >
+              Apply changes
+            </button>
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => answerChanges(planChanges, "Keep as is", "decline")}
+              className={SECONDARY}
+            >
+              Keep as is
+            </button>
+          </div>
+        </section>
+      )}
+      {undoState !== undefined &&
+        (undone || undoState === "done" ? (
+          <p className="text-sm text-muted">Undone.</p>
+        ) : (
+          <div>
+            <button type="button" disabled={pending} onClick={undo} className={SECONDARY}>
+              Undo
+            </button>
+          </div>
+        ))}
       {options.length > 0 && (
         <ol aria-label="Suggested answers" className="flex flex-col gap-s2">
           {options.map((option, index) => (

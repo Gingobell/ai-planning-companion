@@ -1,11 +1,17 @@
 import { Temporal } from "temporal-polyfill";
+import { checkPlannedChanges } from "@/domain/editing/chat-changes";
 import { editBlock, type BlockChange } from "@/domain/editing/edit-block";
 import { editTask, type TaskChange } from "@/domain/editing/edit-task";
 import { undoEdit } from "@/domain/editing/undo-edit";
 import type { EditedRecord, Id, PlanEdit, Task, TimeBlock, User } from "@/domain/records";
 import type { SaveResult } from "@/domain/repositories";
 import type { ScopedRepositories } from "@/data/scoped-repositories";
-import { explainBlockConflict, explainTaskConflict, explainUndoConflict } from "@/server/editing/explain";
+import {
+  explainBlockConflict,
+  explainPlannedConflict,
+  explainTaskConflict,
+  explainUndoConflict,
+} from "@/server/editing/explain";
 import { replanReminders } from "@/server/preferences/apply";
 
 // The work behind the direct editing actions (#16), kept apart from Next.js so it runs in tests on the
@@ -39,6 +45,7 @@ const MISSING = error("This item no longer exists. Reload to see the latest plan
 const CHANGED = error("This was changed since you opened it. Reload to see the latest version and try again.");
 const NOT_SAVED = error("Not saved, please try again.");
 const NOTHING_TO_UNDO = error("There is nothing to undo.");
+const LIST_CLOSED = error("These changes were already applied, dropped or replaced by a newer list.");
 
 interface RecordStore<T> {
   save(record: T): Promise<SaveResult<T>>;
@@ -205,8 +212,9 @@ function latestEdit(edits: PlanEdit[]): PlanEdit | undefined {
 export async function undoLastEdit(context: EditContext): Promise<EditOutcome> {
   const { repos, now } = context;
   const [plan, edits] = await Promise.all([loadPlan(repos), repos.planEdits.list()]);
+  // A proposed list was never applied, so it is not undone; it is answered with Apply changes or Keep as is.
   const result = undoEdit({
-    edit: latestEdit(edits),
+    edit: latestEdit(edits.filter((edit) => edit.status !== "proposed")),
     tasks: plan.tasks,
     blocks: plan.blocks,
     commitments: plan.commitments,
@@ -232,4 +240,56 @@ export async function undoLastEdit(context: EditContext): Promise<EditOutcome> {
     return NOT_SAVED;
   }
   return finish(context, plan.user, done);
+}
+
+// Saves changes made in chat (#17) the same way as a direct edit: all or nothing, with an undo record and
+// reminders replanned. The caller has already checked them with planChatChanges.
+export async function commitPlannedChanges(context: EditContext, planned: EditedRecord[]): Promise<EditOutcome> {
+  if (planned.length === 0) return { status: "saved", changes: [] };
+  return commit(context, await context.repos.user.get(), planned);
+}
+
+// Saves a list of changes that waits for the user to confirm it (PRD Section 6 "Plan changes"). The plan itself
+// does not change. Only the latest list is shown, so earlier lists are dropped.
+export async function proposeChanges(context: EditContext, planned: EditedRecord[]): Promise<EditOutcome> {
+  const { repos } = context;
+  const proposal: PlanEdit = {
+    id: context.newId(),
+    userId: context.userId,
+    version: 0,
+    changes: planned,
+    madeAt: context.now,
+    status: "proposed",
+  };
+  // "conflict" means a retry of the same message already saved it.
+  if ((await repos.planEdits.save(proposal)).kind === "not-found") return NOT_SAVED;
+  const earlier = (await repos.planEdits.list()).filter(
+    (edit) => edit.status === "proposed" && edit.id !== proposal.id,
+  );
+  await Promise.all(earlier.map((edit) => repos.planEdits.remove(edit.id)));
+  return { status: "saved", changes: [] };
+}
+
+// Applies a listed change after the user confirms it. It is checked again on the latest saved plan, so a record
+// changed meanwhile is never overwritten; a list that no longer fits is explained, dropped and nothing is saved.
+export async function confirmProposal(context: EditContext, proposalId: Id): Promise<EditOutcome> {
+  const { repos, now } = context;
+  const proposal = await repos.planEdits.get(proposalId);
+  if (proposal?.status !== "proposed") return LIST_CLOSED;
+  const plan = await loadPlan(repos);
+  const state = { tasks: plan.tasks, blocks: plan.blocks, commitments: plan.commitments, now };
+  const conflict = checkPlannedChanges(proposal.changes, state);
+  if (conflict !== undefined) {
+    await repos.planEdits.remove(proposal.id);
+    return error(explainPlannedConflict(conflict, plan));
+  }
+  // The commit keeps only its own undo record, so the answered list is removed with the earlier edits.
+  return commit(context, plan.user, proposal.changes);
+}
+
+// Keep as is: drops the list and leaves the plan as it is. Returns whether there was a list to drop.
+export async function declineProposal(context: EditContext, proposalId: Id): Promise<boolean> {
+  const proposal = await context.repos.planEdits.get(proposalId);
+  if (proposal?.status !== "proposed") return false;
+  return context.repos.planEdits.remove(proposal.id, proposal.version);
 }

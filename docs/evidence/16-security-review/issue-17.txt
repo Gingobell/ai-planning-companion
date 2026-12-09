@@ -1,0 +1,78 @@
+Security-reviewer sub-agent run on PR #93 (issue #17, editing the plan through chat), course security gate 3
+
+Date: 2026-12-06
+Target: PR #93, branch feat/chat-editing, against origin/main at 5de517a, branch head 8d7d3b7
+How: the security-reviewer sub-agent from .claude/agents/, read-only, with git diff, file reads and npm audit
+(16 tool uses, about 2 minutes). The report below is condensed from its output; the finding and the checked
+areas are unchanged.
+
+== Report ==
+
+Verdict: findings: 1, low. No cross-account access; nothing blocks the merge.
+
+[low] A04: src/server/editing/apply.ts:264-265 and src/server/chat/plan-changes.ts:208-217: a retried message
+whose plan change was already saved is planned again from a new model answer, so the reply can describe
+something other than what was saved. If the first attempt saved <message id>:proposal or <message id>:edit but
+not the reply (a database error or a function timeout), the client resends with the same message id and the
+model runs again. Relative wording ("an hour later") resolves against the block that already moved, so the
+second answer can differ. For a list, proposeChanges keeps the first list (the save conflicts) but the reply
+names the second one, while the card and Apply use the stored first list. For a change applied at once, the
+second change is written, its undo record conflicts, it is reverted, and the reply says "Not saved, please try
+again" although the first change is live and Undo shows for it. Exploit: not an attack; a user told "not
+saved" may ask again and move the block twice. No duplicate records and no partial save. Fix: before planning,
+look for <message id>:edit or <message id>:proposal and, if one exists, describe its stored changes instead of
+planning from the new extraction.
+
+Observation, not a finding: every typed message now sends the model up to 30 accepted block and open task
+titles with local times and deadlines, even when it does not ask to change the plan. Before, only open
+questions and confirmed preferences were sent. The model needs the list to resolve "move my lab block", and
+Gemini use is disclosed at sign-up.
+
+Checked with no findings: A01 (answerPlanChanges checks its input with zod, messageId a UUID, proposalId a
+record id, reply an enum, then goes through getCurrentUser(); plan_edits reads and writes are scoped to the
+session user, so another user's list id reads as missing and the answer is refused as closed; only a list
+still "proposed" can be answered; a confirmed list is removed with the earlier edits, so a replay is closed;
+two Apply presses at once apply once because every write checks its version), A03 (block and task indexes are
+integers that must exist in the user's own numbered lists; local times must match the date and HH:MM patterns
+and are converted with overflow "reject"; title at most 200 characters; every change then goes through
+editTask and blockTimeConflict; statedByUser false forces the list, and a user who injects instructions into
+their own message only affects their own plan; items render as React text, no dangerouslySetInnerHTML), A04
+otherwise (a stale list is re-checked by checkPlannedChanges and saves nothing; undo skips proposed lists; the
+Undo button shows only while <message id>:edit is applied), A09 (no new logging; error text is fixed wording
+plus the user's own titles), A05/A06/A08 (no .claude/, .github/, .mcp.json, package or migration changes; the
+new status value fits the existing text column), A10 (no server-side fetches). npm audit: 1 low (minimatch
+GHSA-3924-r96c-gp9w, indirect), no moderate, high or critical.
+
+Not checked: real Gemini behavior (wrong indexes or statedByUser values), the preview deploy and Vercel
+settings, running the test suite, and whether revert can leave a partial change when another tab edits during
+the undo window (code from #16, unchanged here).
+
+== Verification ==
+
+The finding was confirmed by reading the code: commit() in src/server/editing/apply.ts writes the records
+first and reverts them when the undo record's save conflicts, returning NOT_SAVED; proposeChanges treats a
+conflict as already saved and returns success; applyChatChanges describes result.planned from the new
+extraction in both cases. captureMessage only short-circuits a retry once the reply itself is saved.
+
+== What happened next ==
+
+Gin decided to fix it on this branch. Two tests were added first to the #17 block of
+src/server/chat/capture-message.test.ts, each making the first reply fail after the change was saved and then
+retrying with a different model answer. Both failed before the fix:
+
+  npx vitest run src/server/chat/capture-message.test.ts -t "a retry after the change was saved"
+  x describes the change already saved, not a new reading of the message
+    Received: "I did not change Moved "Lab 5 for CS6983" from Wed, Nov 25, 6:00 PM to 8:00 PM to ... 7:00 PM
+    to 9:00 PM. Not saved, please try again."
+  x describes the list already saved and applies nothing from the retry
+    expected undefined to be defined (the afternoon block)
+  Tests  2 failed | 72 skipped (74)
+
+The second test showed a worse case than the report: when the retry read only one stated change, it was applied
+at once, so a change the user never confirmed was saved next to the waiting list.
+
+Fix in src/server/chat/plan-changes.ts: applyChatChanges first reads the user's plan edits (at most a few rows)
+and, when <message id>:edit or a waiting <message id>:proposal already exists, describes the saved change and
+plans nothing new; an edit the user already undid is neither applied nor described again. Messages with no
+plan change and no earlier edit still skip the other reads. After the fix: npm test 554 passed, typecheck, lint
+and format check clean.
