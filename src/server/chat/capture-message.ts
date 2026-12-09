@@ -22,7 +22,6 @@ import {
 import {
   applyDifficultyAnswers,
   difficultyQuestions,
-  listedTasks,
   type DifficultyAnswer,
 } from "@/domain/clarification/difficulty-question";
 import { applyEffortAnswers, effortQuestionId, type EffortAnswer } from "@/domain/clarification/effort-questions";
@@ -45,6 +44,7 @@ import {
   captureSystemPrompt,
   type CaptureExtractionOutput,
 } from "@/server/chat/capture-schema";
+import { answerChatProposal, applyChatChanges, chatChangesFrom, planForPrompt } from "@/server/chat/plan-changes";
 import { markCheckInsAnswered } from "@/server/chat/check-in";
 import {
   replyPrompt,
@@ -69,6 +69,8 @@ export interface CaptureMessageInput {
   choice?: { questionId: Id; reply: "agrees" | "declines" | "temporary" | "recurring" };
   // A button pressed on a proposed time block; `start` is the slot the user saw, so a retry acts once.
   blockChoice?: { blockId: Id; start: string; reply: "accept" | "another-time" };
+  // Apply changes or Keep as is on a list of plan changes made in chat (#17).
+  changeChoice?: { proposalId: Id; reply: "confirm" | "decline" };
 }
 
 export type CaptureMessageResult =
@@ -273,9 +275,16 @@ export function templateReply(facts: ReplyFacts): { reply: string; questions: st
     facts.checkInAnswered !== true &&
     (facts.difficultyAnswers ?? []).length === 0 &&
     facts.noFit.length === 0 &&
-    facts.questions.length === 0;
+    facts.questions.length === 0 &&
+    (facts.planChanged ?? []).length === 0 &&
+    (facts.planChangesProposed ?? []).length === 0 &&
+    (facts.planChangesRefused ?? []).length === 0 &&
+    facts.planKeptAsIs !== true &&
+    facts.planChangeUnclear !== true;
   const confirmations = [
-    ...(items.length === 0 && nothingElse ? ["I did not find a goal or task in that message."] : []),
+    ...(items.length === 0 && nothingElse
+      ? ["I did not find a goal or task, or a change to your plan, in that message."]
+      : []),
     ...(facts.checkInAnswered === true ? ["Thanks for the update."] : []),
     ...(items.length === 0 ? [] : [`Saved ${items.join("; ")}.`]),
     ...(facts.stepsProposed ?? []).map(templateSteps),
@@ -294,6 +303,20 @@ export function templateReply(facts: ReplyFacts): { reply: string; questions: st
       ({ title, when }) =>
         `Saved your fixed commitment${title === undefined ? "" : ` "${title}"`}, ${when}; no time block will be planned over it.`,
     ),
+    ...((facts.planChanged ?? []).length === 0
+      ? []
+      : [`${facts.planChanged?.join("; ")}. You can undo this until your next change.`]),
+    ...((facts.planChangesProposed ?? []).length === 0
+      ? []
+      : [`I can make these changes once you confirm: ${facts.planChangesProposed?.join("; ")}.`]),
+    ...(facts.planChangesRefused ?? []).map(({ item, reason }) => `I did not change ${item}. ${reason}`),
+    ...(facts.planKeptAsIs === true ? ["OK, I kept your plan as it is."] : []),
+    ...(facts.planChangeUnclear === true
+      ? [
+          "I could not tell which change to your plan you meant, so nothing changed. Name the session or task and " +
+            'the new time, such as "move Tuesday\'s lab to 7 pm".',
+        ]
+      : []),
     ...facts.blocksBooked.map(({ task, when }) => `Booked "${task}" for ${when}.`),
     ...facts.blocksNotBooked.map(({ task, when, reason }) => `I could not book "${task}" for ${when}: ${reason}.`),
     ...facts.noFit.map(templateNoFit),
@@ -374,6 +397,11 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
   const blockStillShown =
     chosenBlock !== undefined && chosenBlock.status === "proposed" && chosenBlock.start === input.blockChoice?.start;
   if (input.blockChoice !== undefined && !blockStillShown) return { kind: "question-closed" };
+  // And for a list of plan changes: it counts only while it still waits for an answer.
+  if (input.changeChoice !== undefined) {
+    const list = await repos.planEdits.get(input.changeChoice.proposalId);
+    if (list?.status !== "proposed") return { kind: "question-closed" };
+  }
 
   const saved = await repos.messages.save({
     id: messageId,
@@ -401,10 +429,12 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
   const confirmed = (await repos.preferences.list()).filter((preference) => preference.status === "confirmed");
   // The model may propose steps for one of these when the user asks to break it down (#18).
   const activeGoals = (await repos.goals.list()).filter((goal) => goal.status === "active").sort(byId);
-  // The user may say they are stuck on one of these (#19); only titles are sent.
-  const openTasks = listedTasks(tasksBefore);
+  // The saved plan the message may ask to change, numbered for the model (#17).
+  const planNow = planForPrompt(tasksBefore, await repos.timeBlocks.list(), now, timeZone);
+  // The user may say they are stuck on one of the open tasks (#19), listed once for both uses.
+  const openTasks = planNow.tasks;
   const extraction: ValidatedResult<CaptureExtractionOutput> =
-    input.blockChoice !== undefined
+    input.blockChoice !== undefined || input.changeChoice !== undefined
       ? exact([])
       : input.choice !== undefined && choiceIndex !== undefined
         ? exact([{ questionIndex: choiceIndex, reply: input.choice.reply, statedByUser: false }])
@@ -436,7 +466,7 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
                       : `, ${preference.preferredWindow.start} to ${preference.preferredWindow.end}`),
                 ),
                 activeGoals.map((goal) => goal.title),
-                openTasks.map((task) => task.title),
+                planNow.lines,
               ),
             },
             captureExtractionSchema,
@@ -619,6 +649,22 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
       rejected = chosenBlock;
     }
   }
+
+  // Changes to the saved plan: an answer to a listed change, or the changes this message asks for (#17). They
+  // go through the direct editing rules and are saved before the next steps, so a new proposal sees them.
+  const changeInput = { repos, userId, messageId, now, timeZone };
+  const extractedChanges = extraction.value.planChanges ?? [];
+  const chatChanges = chatChangesFrom(extractedChanges, planNow, timeZone, now);
+  const planFacts =
+    input.changeChoice === undefined
+      ? await applyChatChanges(changeInput, chatChanges)
+      : await answerChatProposal(changeInput, input.changeChoice.proposalId, input.changeChoice.reply);
+  // The model read a change but named no listed item or no new time, so nothing could be planned (preview review).
+  const unreadable =
+    input.changeChoice === undefined &&
+    Object.keys(planFacts).length === 0 &&
+    extractedChanges.length > 0 &&
+    chatChanges.length === 0;
 
   // What comes next for the tasks this message touched (PRD US-06: once a task has a deadline, propose a block).
   const latestTasks = await repos.tasks.list();
@@ -825,6 +871,8 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
           ],
     noFit: steps.flatMap((step) => conflictFacts(step, timeZone)),
     questions: asked.map(questionOf),
+    ...planFacts,
+    ...(unreadable ? { planChangeUnclear: true } : {}),
     ...(stepsByGoal.size === 0
       ? {}
       : {

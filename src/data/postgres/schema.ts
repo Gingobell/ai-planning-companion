@@ -6,6 +6,7 @@ import type {
   LocalWindow,
   OpenQuestion,
   OpenQuestionTopic,
+  PlanEdit,
   PreferenceStatus,
   ProgressReportKind,
   Reminder,
@@ -191,7 +192,7 @@ export const planEdits = pgTable(
     ...owned(),
     changes: jsonb("changes").$type<EditedRecord[]>().notNull(),
     madeAt: instant("made_at").notNull(),
-    status: text("status").$type<"applied" | "undone">().notNull(),
+    status: text("status").$type<PlanEdit["status"]>().notNull(),
   },
   (t) => [index("plan_edits_user_made_at_idx").on(t.userId, t.madeAt)],
 );

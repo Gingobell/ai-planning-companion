@@ -1,0 +1,30 @@
+Open questions in view (#22) and Try again after a failure (#24). Not TDD-list features: tests were written
+before the implementation, run against a stub (chatAnswers throwing "not implemented"), then the code was written.
+Base: origin/feat/chat-editing 8d8705f (#93). Branch feat/open-questions. Plan: docs/plans/open-questions-and-retry.md.
+
+== 2026-12-08 Tests first, before the implementation (stub only, typecheck passes)
+Commit: f882a95 test: open questions in view and a retry after a failed answer (#22, #24)
+$ npx vitest run src/server/chat/chat-answers.test.ts src/server/chat/actions.test.ts
+     × offers the latest reply's open questions as now, with their answers
+     × brings back an open question an earlier reply asked, after the latest reply asked something else
+     × lists earlier questions earliest asked first, starting with ones from earlier days, at most three
+     × leaves out answered questions
+     × brings back every open question after a check-in message, which asks none itself
+     × keeps showing the questions when the latest message is the user's, as after a failed reply
+     × brings back open questions on a new day, before any message
+     × offers proposed time blocks whatever the latest message is
+  Error: not implemented
+ Test Files  1 failed | 1 passed (2)
+      Tests  8 failed | 12 passed (20)
+Guard: the new actions.test.ts case (a failed model call keeps the question open; a retry with the same id
+answers it once) passed against the stub. The server already handled this; the case guards it, and the
+failure the user saw was in the UI, which is checked on the preview.
+
+== 2026-12-08 Implementation
+Commit: fda112a feat: keep open questions in view and offer Try again after a failure (#22, #24)
+$ npx vitest run
+ Test Files  53 passed (53)
+      Tests  624 passed (624)
+$ npm run typecheck, npm run lint, npm run format:check, npm run build: all exit 0.
+The security review found one low issue before commit (Try again after a failed Undo); it was fixed in
+this commit. Record: docs/evidence/16-security-review/issue-22-24.txt.
