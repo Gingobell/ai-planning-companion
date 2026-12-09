@@ -44,6 +44,7 @@ import {
   captureSystemPrompt,
   type CaptureExtractionOutput,
 } from "@/server/chat/capture-schema";
+import { markCheckInsAnswered } from "@/server/chat/check-in";
 import {
   replyPrompt,
   replySchema,
@@ -121,7 +122,7 @@ function describeDate(at: string, timeZone: string): string {
 }
 
 // A time as the user reads it, such as "10:00 AM".
-function describeTime(at: string, timeZone: string): string {
+export function describeTime(at: string, timeZone: string): string {
   return Temporal.Instant.from(at)
     .toZonedDateTimeISO(timeZone)
     .toLocaleString("en-US", { hour: "numeric", minute: "2-digit" });
@@ -267,11 +268,13 @@ export function templateReply(facts: ReplyFacts): { reply: string; questions: st
     (facts.contextsSaved ?? []).length === 0 &&
     (facts.preferencesNotSaved ?? []).length === 0 &&
     (facts.stepsProposed ?? []).length === 0 &&
+    facts.checkInAnswered !== true &&
     (facts.difficultyAnswers ?? []).length === 0 &&
     facts.noFit.length === 0 &&
     facts.questions.length === 0;
   const confirmations = [
     ...(items.length === 0 && nothingElse ? ["I did not find a goal or task in that message."] : []),
+    ...(facts.checkInAnswered === true ? ["Thanks for the update."] : []),
     ...(items.length === 0 ? [] : [`Saved ${items.join("; ")}.`]),
     ...(facts.stepsProposed ?? []).map(templateSteps),
     ...(facts.difficultyAnswers ?? []).map(templateDifficulty),
@@ -376,6 +379,8 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
     createdAt: now,
   });
   if (!isKept(saved)) return { kind: "save-failed" };
+  // Any message the user sends answers the day's delivered check-ins, even if the reply then fails (#23 R8).
+  const checkInAnswered = (await markCheckInsAnswered({ repos, now, timeZone })) > 0;
 
   const tasksBefore = await repos.tasks.list();
   const titleOf = (taskId: Id | undefined, tasks: Task[]) => tasks.find((task) => task.id === taskId)?.title ?? "";
@@ -801,6 +806,7 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
       : {
           stepsProposed: [...stepsByGoal].map(([goalId, proposed]) => ({ goal: goalTitle(goalId), steps: proposed })),
         }),
+    ...(checkInAnswered ? { checkInAnswered: true } : {}),
     ...(difficultyAnswers.length === 0 ? {} : { difficultyAnswers }),
   };
   const phrased = await phraseReply(model, facts);

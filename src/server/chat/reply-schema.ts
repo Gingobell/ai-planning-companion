@@ -54,6 +54,8 @@ export interface ReplyFacts {
   // Steps the assistant proposed for a goal, each with its own estimate when it made one, such as "1 hour". They
   // wait on the Goals page for the user to accept, edit or reject them (#18).
   stepsProposed?: { goal: string; steps: { title: string; estimate?: string }[] }[];
+  // The message answered today's check-in (#23 R8), so the reply thanks the user for the update.
+  checkInAnswered?: boolean;
   // Answers to difficulty questions (#19): the task, the smaller step the assistant proposed for it, if any, with its
   // own estimate, and whether the task was marked blocked because the user reported a blocker.
   difficultyAnswers?: { task: string; smallerStep?: { title: string; estimate?: string }; blocked?: true }[];
@@ -100,6 +102,8 @@ export function replySystemPrompt(): string {
     "Present each stepsProposed entry as suggested steps for its goal, giving each step's estimate as your own, such as",
     "'my estimate: 1 hour', then say this sentence in the user's language, addressed to them: 'You can accept,",
     "edit or reject each step on the Goals page; nothing is planned until you accept one.'",
+    "When checkInAnswered is true, the message answers today's check-in: thank the user for the update in one",
+    "short sentence, and never say that nothing was found or saved.",
     "difficulty: ask only what makes the task hard right now; give no advice, step or suggestion in that reply.",
     "For each difficultyAnswers entry, thank the user for explaining. Present its smallerStep as a suggested smaller",
     "first step, giving its estimate as your own, then say this sentence in the user's language, addressed to them:",
