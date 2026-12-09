@@ -197,6 +197,25 @@ export const captureExtractionSchema = z.object({
     )
     .optional()
     .describe("Listed open tasks the user says they are stuck on or cannot start; empty if none"),
+  commitments: z
+    .array(
+      z.object({
+        title: z
+          .string()
+          .max(MAX_TEXT_LENGTH)
+          .describe("What the commitment is, in the user's words, such as 'Seminar'"),
+        localDate: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .describe("The local date, YYYY-MM-DD"),
+        start: hhmm.describe("Local start time, HH:MM"),
+        end: hhmm.describe("Local end time, HH:MM, after start on the same day"),
+      }),
+    )
+    .optional()
+    .describe(
+      "One-time fixed commitments the user states with a date, a start and an end, such as a seminar; empty if none",
+    ),
   preferences: z
     .array(preferenceProposal)
     .optional()

@@ -40,6 +40,8 @@ export interface ReplyFacts {
   contextsSaved?: { condition: string; through: string }[];
   // Proposals the user confirmed that were not saved, because they corrected or removed the same preference before.
   preferencesNotSaved?: string[];
+  // Fixed commitments the user stated in this message and that were saved; no block is planned over them (#104).
+  commitmentsSaved?: { title?: string; when: string }[];
   // Proposed blocks wait for Accept; booked blocks were just accepted.
   // shorterSession: the whole task does not fit, so this is the longest free stretch (explained in noFit).
   // preferenceNotMet: the user's preferred hours, such as "18:00 to 21:00", when nothing in them fits.
