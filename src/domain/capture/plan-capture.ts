@@ -36,6 +36,7 @@ export interface CaptureContext {
   userId: Id;
   messageId: Id;
   timeZone: string;
+  now: string;
   // Scopes of the user's confirmed preferences, in the order the model saw them.
   preferenceScopes?: string[];
 }
@@ -56,11 +57,21 @@ const itemId = (context: CaptureContext, kind: ExtractedItem["kind"], index: num
 // The time used when the user names a day but no time: the end of that day.
 const END_OF_DAY = "23:59";
 
+// A deadline may be at most this many years ahead. A model date such as year 9999 would make scheduling walk
+// millions of days (security review of #14), and no real deadline is that far away.
+export const MAX_DEADLINE_YEARS = 10;
+
 // The UTC instant of a local date and optional time the user named, or undefined for an impossible
-// date or time, which is dropped rather than repaired. A day without a time means the end of that day.
-export function localDeadlineToInstant(local: LocalDateTime, timeZone: string): string | undefined {
+// date or time, or one more than MAX_DEADLINE_YEARS ahead, which is dropped rather than repaired. A day
+// without a time means the end of that day.
+export function localDeadlineToInstant(local: LocalDateTime, timeZone: string, now: string): string | undefined {
   try {
     const date = Temporal.PlainDate.from(local.localDate, { overflow: "reject" });
+    const latest = Temporal.Instant.from(now)
+      .toZonedDateTimeISO(timeZone)
+      .toPlainDate()
+      .add({ years: MAX_DEADLINE_YEARS });
+    if (Temporal.PlainDate.compare(date, latest) > 0) return undefined;
     const time = Temporal.PlainTime.from(local.localTime ?? END_OF_DAY, { overflow: "reject" });
     return date
       .toPlainDateTime(time)
@@ -74,9 +85,9 @@ export function localDeadlineToInstant(local: LocalDateTime, timeZone: string): 
 
 // A deadline is kept only when the user stated it and it is a real local date and time; a guess
 // is dropped rather than saved (PRD Section 6, "Deadlines").
-function statedDeadline(deadline: ExtractedDeadline | undefined, timeZone: string): Deadline | undefined {
+function statedDeadline(deadline: ExtractedDeadline | undefined, context: CaptureContext): Deadline | undefined {
   if (deadline === undefined || !deadline.statedByUser) return undefined;
-  const at = localDeadlineToInstant(deadline, timeZone);
+  const at = localDeadlineToInstant(deadline, context.timeZone, context.now);
   return at === undefined ? undefined : { at, source: "external" };
 }
 
@@ -100,7 +111,7 @@ export function planCapture(extraction: CaptureExtraction, context: CaptureConte
             title: item.title,
             category: item.category,
             horizon: item.horizon ?? "long",
-            ...withDeadline(statedDeadline(item.deadline, context.timeZone)),
+            ...withDeadline(statedDeadline(item.deadline, context)),
             status: "active",
           },
         ]
@@ -124,7 +135,7 @@ export function planCapture(extraction: CaptureExtraction, context: CaptureConte
         title: item.title,
         category: item.category,
         ...(goalId === undefined ? {} : { goalId }),
-        ...withDeadline(statedDeadline(item.deadline, context.timeZone)),
+        ...withDeadline(statedDeadline(item.deadline, context)),
         ...statedEstimate(item.estimate),
         priority: "medium",
         status: "not-started",

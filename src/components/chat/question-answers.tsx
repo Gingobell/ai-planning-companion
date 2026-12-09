@@ -12,7 +12,7 @@ import { undoLastEditAction } from "@/server/editing/actions";
 
 export interface AskedQuestion {
   id: string;
-  topic: "deadline" | "effort" | "availability" | "condition";
+  topic: "deadline" | "effort" | "availability" | "condition" | "difficulty";
   taskTitle: string;
   // A suggestion waiting for Accept, as the user reads it: a target date or an effort estimate.
   proposed?: string;
@@ -225,15 +225,20 @@ export function QuestionAnswers({
                     },
                   ]),
             ];
+          // The user says in their own words what makes the task hard, so only "Type my own answer" is offered (#19).
+          case "difficulty":
+            return [];
         }
       });
   // "Type my own answer" closes the numbered list of whichever group lists answers last.
   const typeOwn: Option = { label: "Type my own answer", pick: focusComposer };
-  const earlierOptions = optionsFor(earlier);
+  // A group with a question the user answers in words, such as a difficulty question with no buttons, offers it.
+  const answeredInWords = (asked: AskedQuestion[]) => asked.some((question) => question.proposed === undefined);
   const latestOptions = optionsFor(questions);
+  const earlierOptions = optionsFor(earlier);
   const latestList =
-    earlierOptions.length === 0 && latestOptions.length > 0 ? [...latestOptions, typeOwn] : latestOptions;
-  const earlierList = earlierOptions.length > 0 ? [...earlierOptions, typeOwn] : [];
+    answeredInWords(questions) && !answeredInWords(earlier) ? [...latestOptions, typeOwn] : latestOptions;
+  const earlierList = answeredInWords(earlier) ? [...earlierOptions, typeOwn] : earlierOptions;
   const options = [...latestList, ...earlierList];
   const earlierDecisions = questionDecisions(earlier);
 

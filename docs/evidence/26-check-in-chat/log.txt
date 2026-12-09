@@ -1,0 +1,35 @@
+Issue #23 R7 and R8: the check-in message in chat and answered check-ins (plan: docs/plans/check-in-chat.md).
+Not a TDD feature (p3-work-split.md): the tests were written against a stub and committed before the
+implementation, without red/green labels.
+
+=== tests against the stub ===
+Commit: 17894e4
+Date: 2026-12-08
+Base commit: 1397610
+$ npx vitest run
+ Test Files  3 failed | 50 passed (53)
+      Tests  11 failed | 584 passed (595)
+Failures: 6 "not implemented" from the stub, 5 assertion failures for the missing behavior (no message posted,
+answeredAt not set, empty system prompt). One guard passed on the stub: "leaves a pending one, one from another
+day, one scheduled later and another user's alone", since the stub marks nothing.
+
+Test fix before the implementation: the action test first called the action at 09:01, but reminders are planned
+only from the current time on, so no 09:00 check-in existed and the test failed for the wrong reason. It now
+calls the action at 08:00 first, as an open app does, then at 09:01.
+
+=== after the implementation ===
+Commit: a2e2958
+$ npx vitest run
+ Test Files  53 passed (53)
+      Tests  595 passed (595)
+npm run typecheck, npm run lint, npm run format:check and npm run build pass.
+
+=== preview check fix ===
+Date: 2026-12-08
+On the preview the check-in arrived and was worded right, but the reply "I started the blog draft, the intro is
+done but the examples are taking longer." was saved as a new task. Two tests were added first and failed for the
+missing behavior (the reply said "I did not find a goal or task"; the prompt had no rule). Then the extraction
+prompt gained the rule that an update on planned work is not a new item, and a message that answers a check-in
+gets checkInAnswered, so the reply thanks the user.
+$ npx vitest run
+      Tests  597 passed (597)

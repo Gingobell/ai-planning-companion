@@ -69,23 +69,47 @@ export function planGoalSteps(steps: ProposedStep[], context: GoalStepsContext):
     titles.add(sameTitle(title));
     added.set(goal.id, count + 1);
     return [
-      {
+      proposedTask({
         id: stepId(context.messageId, index),
         userId: context.userId,
-        version: 0,
         title,
         category: goal.category,
         goalId: goal.id,
-        priority: "medium",
-        status: "not-started",
-        remindersEnabled: false,
-        acceptance: "proposed",
-        ...(isValidMinutes(step.minutes)
-          ? { estimatedMinutes: step.minutes, estimateSource: "assistant" as const }
-          : {}),
-      },
+        ...(step.minutes === undefined ? {} : { minutes: step.minutes }),
+      }),
     ];
   });
+}
+
+export interface ProposedTaskFields {
+  id: Id;
+  userId: Id;
+  title: string;
+  category: string;
+  goalId?: Id;
+  parentTaskId?: Id;
+  // The assistant's own estimate, in minutes; dropped when it is not a valid duration.
+  minutes?: number;
+}
+
+// A task the assistant suggests, such as a step for a goal (#18) or a smaller step for a task the user is stuck on
+// (#19). It waits for the user to accept it, has no deadline or reminders, and keeps an estimate only as the
+// assistant's own (PRD Section 6: suggestions are never user facts).
+export function proposedTask({ id, userId, title, category, goalId, parentTaskId, minutes }: ProposedTaskFields): Task {
+  return {
+    id,
+    userId,
+    version: 0,
+    title,
+    category,
+    ...(goalId === undefined ? {} : { goalId }),
+    ...(parentTaskId === undefined ? {} : { parentTaskId }),
+    priority: "medium",
+    status: "not-started",
+    remindersEnabled: false,
+    acceptance: "proposed",
+    ...(isValidMinutes(minutes) ? { estimatedMinutes: minutes, estimateSource: "assistant" as const } : {}),
+  };
 }
 
 // Whether a task is a step proposed by the given message.

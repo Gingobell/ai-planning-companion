@@ -120,6 +120,7 @@ export const captureExtractionSchema = z.object({
             "declines",
             "temporary",
             "recurring",
+            "explained",
           ])
           .describe(
             "Deadline questions: gave-date when the user named a date; no-deadline when there is no fixed date or " +
@@ -127,7 +128,8 @@ export const captureExtractionSchema = z.object({
               "not-sure when they do not know. Working-hours questions: gave-hours when the user said when they " +
               "work; not-sure when they do not know. agrees or declines: the user accepts or rejects the " +
               "suggested target date or estimate. Condition questions: temporary when it is only for now; " +
-              "recurring when it keeps happening and the user wants plans changed from now on",
+              "recurring when it keeps happening and the user wants plans changed from now on. Difficulty questions: " +
+              "explained when the user says what makes the task hard",
           ),
         date: localDateTime.optional().describe("gave-date only: the date the user named"),
         dateKind: z
@@ -169,6 +171,27 @@ export const captureExtractionSchema = z.object({
           )
           .optional()
           .describe("Required for gave-hours: every window of hours the user said they usually work"),
+        smallerStep: z
+          .object({
+            title: z.string().min(1).describe("One concrete smaller first action, short, in the user's language"),
+            minutes: z
+              .number()
+              .int()
+              .min(1)
+              .optional()
+              .describe("Your realistic estimate of how long it takes, in minutes"),
+          })
+          .optional()
+          .describe("explained only: a smaller first action you suggest for the task, given the difficulty"),
+        blocker: z
+          .object({
+            note: z.string().min(1).max(MAX_TEXT_LENGTH).describe("What blocks the task, in a short phrase"),
+          })
+          .optional()
+          .describe(
+            "explained only, and only when the user says something outside their control blocks the task, such as " +
+              "waiting on another person; never for feeling stuck, unsure or tired",
+          ),
       }),
     )
     .optional()
@@ -199,6 +222,14 @@ export const captureExtractionSchema = z.object({
     )
     .optional()
     .describe("Concrete next steps you propose for a goal, for the user to review; empty if none"),
+  stuck: z
+    .array(
+      z.object({
+        taskIndex: z.number().int().min(0).describe("Number of the open task the user is stuck on, from the list"),
+      }),
+    )
+    .optional()
+    .describe("Listed open tasks the user says they are stuck on or cannot start; empty if none"),
   preferences: z
     .array(preferenceProposal)
     .optional()
@@ -244,7 +275,9 @@ export function captureSystemPrompt(): string {
     "or tasks answers no question, even while questions are open; never treat silence about a question as an",
     "answer. A date, duration or working hours the message gives for a goal or task in items belong to that item",
     "only, never also to an open question about another task, even when the titles are similar. An answer is",
-    "not a new task. When the user has no fixed date, suggest a realistic target date;",
+    "not a new task. An update on work the user already planned, such as progress, something that is hard or a",
+    "reply to a check-in, is not a new goal or task either: leave it out of items.",
+    "When the user has no fixed date, suggest a realistic target date;",
     "when the user does not know how long a task takes, suggest a realistic estimate in minutes.",
     "Add a preference only when the user plainly states how they like to work from now on. When the user describes",
     "a condition such as poor sleep or low energy without saying whether it keeps happening, add it to conditions",
@@ -261,12 +294,17 @@ export function captureSystemPrompt(): string {
     "When the message adds a goal and names no tasks for it, or the user asks to break down one of the listed active",
     "goals, propose 2 to 5 concrete next steps for that goal in steps, each with your realistic estimate in minutes.",
     "Steps are suggestions the user reviews: never put them in items and never give them a deadline.",
+    "When the user says they are stuck on, or cannot start, one of the listed open tasks, add it to stuck and add no",
+    "steps or other suggestions for it in this message: the assistant first asks what makes it hard.",
+    "Answer a difficulty question with explained when the message says what makes the task hard. Then set",
+    "smallerStep to one concrete smaller first action you suggest, and set blocker only when the user says something",
+    "outside their control blocks the task, such as waiting on another person.",
   ].join(" ");
 }
 
 // An open question as the model sees it: its topic, the task's title and any suggestion awaiting agreement.
 export interface OpenQuestionPrompt {
-  topic: "deadline" | "effort" | "availability" | "condition";
+  topic: "deadline" | "effort" | "availability" | "condition" | "difficulty";
   taskTitle: string;
   // Condition questions only: the condition and the preference proposed if it keeps happening.
   condition?: string;
@@ -291,6 +329,8 @@ function questionLine(question: OpenQuestionPrompt): string {
       return `When does the user usually work (asked to schedule "${question.taskTitle}")?`;
     case "condition":
       return `Is "${question.condition}" only for today, or does it keep happening? If it keeps happening: ${question.proposal}.`;
+    case "difficulty":
+      return `What makes "${question.taskTitle}" hard (the user said they are stuck on it)?`;
   }
 }
 
