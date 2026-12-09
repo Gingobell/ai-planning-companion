@@ -126,8 +126,9 @@ export interface Message extends OwnedRecord {
   createdAt: string;
 }
 
-// What an open question asks about: a task's deadline, how long it takes, or when the user usually works.
-export type OpenQuestionTopic = "deadline" | "effort" | "availability" | "condition";
+// What an open question asks about: a task's deadline, how long it takes, when the user usually works, whether a
+// condition keeps happening, or what makes a task hard when the user feels stuck.
+export type OpenQuestionTopic = "deadline" | "effort" | "availability" | "condition" | "difficulty";
 
 export interface OpenQuestion extends OwnedRecord {
   taskId?: Id;

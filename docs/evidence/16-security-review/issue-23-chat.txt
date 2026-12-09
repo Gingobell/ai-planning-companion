@@ -1,0 +1,44 @@
+Real run of the security-reviewer instructions on issue #23 R7 and R8 (#41, course security gate 3)
+
+Date: 2026-12-08
+Target: branch feat/check-in-chat (the check-in message in chat and answered check-ins), before its commits and
+pull request, against origin/main at 1397610, on the uncommitted working tree
+How: this session was opened outside the repository, so .claude/agents/ was not loaded as a named sub-agent. A
+read-only general-purpose sub-agent was told to read .claude/agents/security-reviewer.md and follow it exactly,
+on git diff origin/main plus the new untracked files. npm audit was not run because package.json and the
+lockfile did not change. The report below is condensed from its output; the verdict and the checked areas are
+unchanged.
+
+== Report ==
+
+Verdict: no findings.
+
+Checked:
+- A01 access control: deliverDueRemindersAction takes no arguments and gets the user from getCurrentUser() only.
+  postDeliveredCheckIns, markCheckInsAnswered and the day's blocks (through loadSchedule) use only the
+  session-bound scoped repositories. The message id is <reminder id>:message, and reminder ids already carry the
+  user id (src/server/preferences/apply.ts), so ids of different users never collide; inserts do nothing on
+  conflict and reads are scoped by owner. Client message ids must be UUIDs (action-input.ts), so a client cannot
+  take a check-in message's id first.
+- A02 secrets: no new keys or NEXT_PUBLIC_ variables; a missing GEMINI_API_KEY only means the template wording.
+- A03 injection: no SQL built by hand. The model's message passes zod (1 to 1200 characters) and falls back to the
+  template when empty after trimming. The chat renders text nodes only, with no dangerouslySetInnerHTML. The
+  prompt holds only the user's own block titles and times, so wording in them affects only that user's chat.
+- A04 insecure design: the check-in message is looked up, then saved at version 0, so a retry or a second tab adds
+  none. answeredAt is saved at the version read, so a conflict keeps the first answer time. The prompt forbids
+  saying anything was done or changed.
+- A05, A06, A08: no change to .claude/, .github/, .mcp.json, dependencies or migrations.
+- A07: a signed-out call returns "Please sign in again." and reveals no account details.
+- A09: no new logging; generateValidated logs field paths and issue codes only.
+- A10: no new server-side fetch.
+
+Noted, not findings: the model may name a block or time wrongly in the message it words; the text is only shown
+to the user and does not reach domain records. If markCheckInsAnswered hits a database error it interrupts the
+reply after the user's message was saved; a retry with the same message id is idempotent. Both are reliability,
+not security.
+
+Not checked: Vercel and Neon settings and headers, Gemini's data retention. The reviewer did not run the tests.
+
+== Outcome ==
+
+No fixes needed.

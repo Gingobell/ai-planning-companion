@@ -1,5 +1,6 @@
 import { Temporal } from "temporal-polyfill";
 import { localDeadlineToInstant } from "@/domain/capture/plan-capture";
+import { listedTasks } from "@/domain/clarification/difficulty-question";
 import { planChatChanges, type ChatChange, type RefusedChange } from "@/domain/editing/chat-changes";
 import type { TaskChange } from "@/domain/editing/edit-task";
 import type { EditedRecord, Id, PlanEdit, Task, TimeBlock } from "@/domain/records";
@@ -38,7 +39,6 @@ export interface PlanForPrompt {
 }
 
 const byStart = (a: TimeBlock, b: TimeBlock) => Temporal.Instant.compare(a.start, b.start) || a.id.localeCompare(b.id);
-const byId = (a: Task, b: Task) => a.id.localeCompare(b.id);
 
 function localParts(at: string, timeZone: string) {
   const local = Temporal.Instant.from(at).toZonedDateTimeISO(timeZone);
@@ -60,10 +60,8 @@ export function planForPrompt(tasks: Task[], blocks: TimeBlock[], now: string, t
     )
     .sort(byStart)
     .slice(0, MAX_PLAN_ITEMS);
-  const open = tasks
-    .filter((task) => task.status !== "completed" && task.status !== "canceled")
-    .sort(byId)
-    .slice(0, MAX_PLAN_ITEMS);
+  // The same list the stuck-task question numbers (#19), so one "Open tasks" list serves both.
+  const open = listedTasks(tasks);
   const titleOf = (taskId: Id) => tasks.find((task) => task.id === taskId)?.title ?? "Task";
   const blockLine = (block: TimeBlock) => {
     const start = localParts(block.start, timeZone);
@@ -80,13 +78,13 @@ export function planForPrompt(tasks: Task[], blocks: TimeBlock[], now: string, t
 
 type ExtractedChange = NonNullable<CaptureExtractionOutput["planChanges"]>[number];
 
-function taskChangeOf(extracted: ExtractedChange, timeZone: string): TaskChange | undefined {
+function taskChangeOf(extracted: ExtractedChange, timeZone: string, now: string): TaskChange | undefined {
   const deadline =
     extracted.removeDeadline === true
       ? null
       : extracted.deadline === undefined
         ? undefined
-        : localDeadlineToInstant(extracted.deadline, timeZone);
+        : localDeadlineToInstant(extracted.deadline, timeZone, now);
   const change: TaskChange = {
     ...(extracted.title === undefined ? {} : { title: extracted.title }),
     ...(deadline === undefined ? {} : { deadline }),
@@ -97,12 +95,17 @@ function taskChangeOf(extracted: ExtractedChange, timeZone: string): TaskChange 
 }
 
 // The model's changes as domain changes; one that names no listed item or an impossible time is dropped.
-export function chatChangesFrom(extracted: ExtractedChange[], plan: PlanForPrompt, timeZone: string): ChatChange[] {
+export function chatChangesFrom(
+  extracted: ExtractedChange[],
+  plan: PlanForPrompt,
+  timeZone: string,
+  now: string,
+): ChatChange[] {
   return extracted.flatMap((change): ChatChange[] => {
     const { statedByUser } = change;
     if (change.action === "edit-task") {
       const task = change.taskIndex === undefined ? undefined : plan.tasks[change.taskIndex];
-      const taskChange = taskChangeOf(change, timeZone);
+      const taskChange = taskChangeOf(change, timeZone, now);
       return task === undefined || taskChange === undefined
         ? []
         : [{ kind: "edit-task", taskId: task.id, change: taskChange, statedByUser }];
@@ -110,8 +113,8 @@ export function chatChangesFrom(extracted: ExtractedChange[], plan: PlanForPromp
     const block = change.blockIndex === undefined ? undefined : plan.blocks[change.blockIndex];
     if (block === undefined) return [];
     if (change.action === "remove-block") return [{ kind: "remove-block", blockId: block.id, statedByUser }];
-    const start = change.start && localDeadlineToInstant(change.start, timeZone);
-    const end = change.end && localDeadlineToInstant(change.end, timeZone);
+    const start = change.start && localDeadlineToInstant(change.start, timeZone, now);
+    const end = change.end && localDeadlineToInstant(change.end, timeZone, now);
     return start === undefined || end === undefined
       ? []
       : [{ kind: "move-block", blockId: block.id, start, end, statedByUser }];

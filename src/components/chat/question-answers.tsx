@@ -12,7 +12,7 @@ import { undoLastEditAction } from "@/server/editing/actions";
 
 export interface AskedQuestion {
   id: string;
-  topic: "deadline" | "effort" | "availability" | "condition";
+  topic: "deadline" | "effort" | "availability" | "condition" | "difficulty";
   taskTitle: string;
   // A suggestion waiting for Accept, as the user reads it: a target date or an effort estimate.
   proposed?: string;
@@ -202,6 +202,9 @@ export function QuestionAnswers({
                   },
                 ]),
           ];
+        // The user says in their own words what makes the task hard, so only "Type my own answer" is offered (#19).
+        case "difficulty":
+          return [];
       }
     }),
     ...(openEnded.length === 0 ? [] : [{ label: "Type my own answer", pick: focusComposer }]),

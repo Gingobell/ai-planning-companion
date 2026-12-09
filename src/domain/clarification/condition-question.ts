@@ -44,14 +44,21 @@ export function endOfLocalDate(localDate: string, timeZone: string): string | un
   }
 }
 
-function endOfLocalDay(now: string, timeZone: string): string {
-  const today = Temporal.Instant.from(now).toZonedDateTimeISO(timeZone).toPlainDate().toString();
-  return endOfLocalDate(today, timeZone) ?? now;
+// A temporary condition lasts at most this many days (review of #87); a longer one is closer to a preference.
+export const MAX_TEMPORARY_DAYS = 14;
+
+function endOfLocalDay(now: string, timeZone: string, daysAhead = 0): string {
+  const day = Temporal.Instant.from(now).toZonedDateTimeISO(timeZone).toPlainDate().add({ days: daysAhead });
+  return endOfLocalDate(day.toString(), timeZone) ?? now;
 }
 
-// An end the user named counts only when it is still ahead; otherwise the condition lasts until the day ends.
-const endFor = (endsAt: string | undefined, now: string, timeZone: string) =>
-  endsAt !== undefined && isAfter(endsAt, now) ? endsAt : endOfLocalDay(now, timeZone);
+// An end the user named counts only when it is still ahead, and is cut at the end of the day MAX_TEMPORARY_DAYS
+// from now; without one the condition lasts until the day ends.
+function endFor(endsAt: string | undefined, now: string, timeZone: string): string {
+  if (endsAt === undefined || !isAfter(endsAt, now)) return endOfLocalDay(now, timeZone);
+  const latest = endOfLocalDay(now, timeZone, MAX_TEMPORARY_DAYS);
+  return isAfter(endsAt, latest) ? latest : endsAt;
+}
 
 // One question per condition, asking whether it is temporary or should change plans from now on (PRD US-05).
 // Nothing about preferences or plans changes until the user answers.

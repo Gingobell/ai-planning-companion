@@ -1,0 +1,46 @@
+Issue #95: skip a reminder check within 30 seconds of the last one for the same user.
+=== throttle red ===
+Time: 2026-12-08 12:25 PST
+Base commit: 2d9cb67
+$ npx vitest run
+     13|       throw new Error("not implemented");
+       |             ^
+     14|     },
+     15|   };
+ ❯ src/server/reminders/throttle.test.ts:23:14
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+ FAIL  src/server/reminders/throttle.test.ts > createCheckThrottle > counts each user separately
+Error: not implemented
+ ❯ Object.allow src/server/reminders/throttle.ts:13:13
+     11|       void userId;
+     12|       void now;
+     13|       throw new Error("not implemented");
+       |             ^
+     14|     },
+     15|   };
+ ❯ src/server/reminders/throttle.test.ts:30:14
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+ FAIL  src/server/reminders/throttle.test.ts > createCheckThrottle > does not count a skipped check as the last one
+Error: not implemented
+ ❯ Object.allow src/server/reminders/throttle.ts:13:13
+     11|       void userId;
+     12|       void now;
+     13|       throw new Error("not implemented");
+       |             ^
+     14|     },
+     15|   };
+ ❯ src/server/reminders/throttle.test.ts:36:14
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+ Test Files  1 failed | 50 passed (51)
+      Tests  5 failed | 566 passed (571)
+exit code: 1
+
+=== throttle green ===
+Time: 2026-12-08 12:28 PST
+Base commit: 68d25b3
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  51 passed (51)
+      Tests  571 passed (571)
+exit code: 0
+
