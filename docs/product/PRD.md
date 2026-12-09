@@ -76,6 +76,7 @@ As someone whose plans can change, I want the assistant to proactively remind me
 - Users can change reminder times, pause reminders, and set quiet hours.
 - Check-ins refer to the current plan and invite updates on progress, difficulties, or changes. When feedback shows a problem, the assistant asks follow-up questions and proposes an adjustment.
 - On Mac, reminders appear while the companion runs in the background with its chat window hidden.
+- Release scope: the first release (December 13) delivers reminders and check-ins in the web app with browser notifications. Mac notifications from the hidden companion are deferred until after the release (#40).
 
 ### US-05 (P0): Remember and improve
 
