@@ -4,15 +4,18 @@ A planning assistant you talk to instead of filling in forms. Tell it about a go
 
 Built by Jingyi Fu and Sihui Lyu for CS6983 Project 3.
 
+- Live app: https://ai-planning-companion.vercel.app
+- Product requirements: [docs/product/PRD.md](docs/product/PRD.md)
+- Course requirements and where each one's evidence lives: [docs/plans/p3-requirements.md](docs/plans/p3-requirements.md)
+- Sprint board: https://github.com/users/Gingobell/projects/2
+
 ## Status
 
-Live app: https://ai-planning-companion.vercel.app
+All six user stories are built and deployed: chat capture and clarification, time-blocked plans you can edit, goal steps and progress, reminders and check-ins, remembered preferences, and the Mac companion's shortcut window. Mac notifications from the hidden companion come after the release (#40). Sprint 2 ends on December 10; release week (December 10 to 13) is for acceptance testing, the blog post and the demo video.
 
-All six user stories are built and deployed: chat capture and clarification, time-blocked plans you can edit, goal steps and progress, reminders and check-ins, remembered preferences, and the Mac companion's shortcut window. Mac notifications from the hidden companion come after the release (#40). Sprint 2 ends on December 10; release week (December 10 to 13) is for acceptance testing, the blog post and the demo video. Homework 4, the time block recommendation rules, was the first stage (see [Homework 4](#homework-4)).
+## How to use it
 
-### How to use it
-
-Sign up, then use the sidebar: Chat, Today, Week, Goals & tasks and Preferences.
+Sign up, then use the sidebar: Chat, Today, Week, Goals & tasks and Preferences. The app has four feature areas (PRD Section 5) and one user role.
 
 **Chat**
 - Tell it a goal or task in a sentence. It saves it at once, then asks what the plan needs, at most two questions at a time, starting with the deadline. Pick a numbered answer (or press its number key) or just type.
@@ -45,28 +48,6 @@ Sign up, then use the sidebar: Chat, Today, Week, Goals & tasks and Preferences.
 
 Everywhere: an edit that would clash (an overlap, a time already past, a block after its deadline) is not saved and the app says why, and every change made in chat shows on Today and Week.
 
-## Project 3 plan
-
-**Features.** Six user stories, all in the first release: capture and organize goals and tasks in a sentence (US-01), build a realistic time-blocked plan (US-02), break large goals into steps and track progress (US-03), reminders and daily check-ins (US-04), remember confirmed preferences (US-05), and open the assistant with a Mac keyboard shortcut (US-06).
-
-**Who does what.**
-- Jingyi Fu: data model, database, accounts and hosting; chat with Gemini; capture, clarification and scheduling; direct editing; deploy stages in CI.
-- Sihui Lyu: progress, reminder and preference rules with their pages; today and week views; running reminders and check-ins; the Mac companion; Playwright and acceptance testing; CI check stages and security gates; the Playwright MCP server.
-- Both: skills, sprints, standups, reviews of each other's pull requests, blog post and demo video.
-
-**When.** Sprint 1 runs November 24 to 30, Sprint 2 December 1 to 10, and release week December 10 to 13. We submit by December 13; the course deadline is December 15.
-
-**Read next.**
-
-| To learn | Read |
-| --- | --- |
-| What the product does and its acceptance criteria | [docs/product/PRD.md](docs/product/PRD.md) |
-| Who owns each area and deliverable, and the boundaries between them | [docs/plans/p3-work-split.md](docs/plans/p3-work-split.md) |
-| Sprint dates and goals for each partner | [docs/plans/p3-sprints.md](docs/plans/p3-sprints.md) |
-| Course requirements and their status | [docs/plans/p3-requirements.md](docs/plans/p3-requirements.md) |
-| UI style and design rules | [DESIGN.md](DESIGN.md) |
-| Stack, architecture, conventions and the rule file index for AI agents | [CLAUDE.md](CLAUDE.md) |
-
 ## Architecture
 
 ```mermaid
@@ -81,9 +62,9 @@ flowchart TB
   subgraph vercel["Next.js app on Vercel"]
     proxy["Sign-in check<br/>src/proxy.ts"]
     pages["Pages and components<br/>src/app, src/components"]
-    actions["Server actions<br/>src/server: chat, editing, goals, preferences<br/>every input checked with zod"]
+    actions["Server actions<br/>src/server: chat, editing, goals,<br/>preferences, reminders<br/>every input checked with zod"]
     session["getCurrentUser()<br/>repositories bound to the signed-in user"]
-    domain["Domain rules, pure TypeScript<br/>src/domain: capture, clarification,<br/>scheduling, editing, progress,<br/>preferences, reminders"]
+    domain["Domain rules, pure TypeScript<br/>src/domain: capture, clarification,<br/>scheduling, editing, progress,<br/>preferences, reminders, schedule views"]
     llm["LanguageModel adapter<br/>src/llm, answers checked with zod"]
     data["Data layer, Drizzle<br/>src/data/postgres"]
     authApi["Auth API route<br/>src/app/api/auth"]
@@ -113,17 +94,62 @@ flowchart TB
 - A chat message goes from the web app to a server action, which asks Gemini through the adapter to read it, passes what Gemini proposes through the domain rules, and saves the result through the data layer. Gemini only proposes; the rules decide what is saved.
 - The domain rules never call out to the database, the model or the framework, so arrows only point into them.
 - Every read and write goes through `getCurrentUser()`, whose repositories only reach the signed-in user's records.
-- Reminders and check-ins run while the app is open: every minute the open page asks the server for what is due, and a delivered check-in is saved as a message in today's chat. Each preview deploy gets its own Neon database branch; production deploys from `main`.
+- Reminders and check-ins run while the app is open: every minute the open page asks the server for what is due, and a delivered check-in is saved as a message in today's chat.
+- Each pull request gets a Vercel preview with its own Neon database branch. Production deploys from `main` through GitHub Actions once CI passes.
 
-## Homework 4
+Stack: Next.js 16 App Router, React 19, TypeScript strict, Tailwind CSS v4, Neon PostgreSQL with Drizzle, Neon Auth, Google Gemini, Electron, Vitest, Playwright, Vercel and GitHub Actions. Each choice and its reason is in the tech stack table of [CLAUDE.md](CLAUDE.md).
 
-Homework 4 builds the scheduling core of the product: **time block recommendation** ([src/domain/scheduling/recommend-time-block.ts](src/domain/scheduling/recommend-time-block.ts)). Given a task with a deadline, the user's availability and existing commitments, it finds the earliest time block that fits, or explains why none does. Every later feature that schedules work relies on it.
+## Built with Claude Code
 
-It was built with Claude Code using Explore, Plan, Implement, Commit and strict test-driven development:
+All development was done with Claude Code. Each item below links to its configuration and to records of real use; the [requirements checklist](docs/plans/p3-requirements.md) has the full evidence per item.
 
-- Claude Code setup: [CLAUDE.md](CLAUDE.md) and [.claude/settings.json](.claude/settings.json), with the original `/init` output in [docs/evidence/01-init/](docs/evidence/01-init/)
-- Plan: [docs/plans/time-block-recommendation.md](docs/plans/time-block-recommendation.md)
-- Red, green and refactor commits: `git log --oneline`, with test runs recorded in [docs/evidence/03-tdd/log.txt](docs/evidence/03-tdd/log.txt)
+| Course item | Where it is | Evidence of use |
+| --- | --- | --- |
+| CLAUDE.md with @imports and memory | [CLAUDE.md](CLAUDE.md) imports the PRD and the TDD protocol and indexes one rule file per area | `git log -- CLAUDE.md`; original `/init` output in [docs/evidence/01-init/](docs/evidence/01-init/); auto-memory in [docs/evidence/12-memory/](docs/evidence/12-memory/) |
+| Skills, both iterated to v2 | [clear-review](.claude/skills/clear-review/SKILL.md) (PR reviews and the pre-push check), [tdd-cycle](.claude/skills/tdd-cycle/SKILL.md) (one red-green-refactor cycle) | [docs/evidence/11-skills/](docs/evidence/11-skills/) |
+| Hooks | [.claude/settings.json](.claude/settings.json): PreToolUse partner check before `git push`, PostToolUse ESLint on edited files, Stop hook that runs the tests ([.claude/hooks/](.claude/hooks/)) | [docs/evidence/04-hooks/log.txt](docs/evidence/04-hooks/log.txt) |
+| MCP server | Playwright MCP in [.mcp.json](.mcp.json), used by the simulated-user agent | [docs/evidence/15-acceptance-agent/](docs/evidence/15-acceptance-agent/) and [docs/acceptance/round-1.md](docs/acceptance/round-1.md) |
+| Sub-agents | [security-reviewer](.claude/agents/security-reviewer.md), run on every feature; [simulated-user](.claude/agents/simulated-user.md), acceptance testing on the deployed app | [docs/evidence/16-security-review/](docs/evidence/16-security-review/), [docs/evidence/15-acceptance-agent/](docs/evidence/15-acceptance-agent/) |
+| Parallel worktrees | Features built at the same time in separate git worktrees, each on its own branch | For example #85 and #86, #81 and #83; more in the checklist |
+| Writer/reviewer PRs with C.L.E.A.R. and AI disclosure | Claude Code writes; the partner and an AI review job review with one point per C.L.E.A.R. letter; the [PR template](.github/pull_request_template.md) asks for the AI disclosure | [#1](https://github.com/Gingobell/ai-planning-companion/pull/1), [#88](https://github.com/Gingobell/ai-planning-companion/pull/88), [#92](https://github.com/Gingobell/ai-planning-companion/pull/92) and every PR since |
+
+## Testing
+
+- **Test-driven development.** Six features follow the full red-green-refactor protocol in [docs/engineering/tdd-workflow.md](docs/engineering/tdd-workflow.md), with failing tests committed before the code: time block recommendation ([log](docs/evidence/03-tdd/log.txt)), database and repositories ([log](docs/evidence/05-database/log.txt)), capture and clarification ([capture](docs/evidence/09-capture/), [clarification](docs/evidence/10-clarification/)), progress rules ([log](docs/evidence/06-progress/log.txt)), reminder rules ([evidence](docs/evidence/07-reminders/)) and preference rules ([evidence](docs/evidence/14-preferences/)). Later features also had their tests written first, recorded in the other folders of [docs/evidence/](docs/evidence/).
+- **Unit tests** (Vitest) cover the domain rules in `src/domain/`, including boundaries, empty input and daylight saving days.
+- **Integration tests** run the server actions, the auth route and every repository against a real PostgreSQL in memory (PGlite), with two accounts to check that one never reaches the other's records.
+- **End-to-end tests** (Playwright) in [e2e/](e2e/) run in CI against a production build of the app.
+- **Coverage** is measured in CI with `npm run test:coverage`: 97% of lines and 89% of branches on `main` on December 9 (target 70%).
+- Model calls use a test double, so tests need no database server, auth service or model key.
+
+## CI/CD and security
+
+The GitHub Actions pipeline has eight stages. Stages 1 to 5 run on every pull request and every push to `main`, stages 6 and 7 on pull requests, and stage 8 on `main`:
+
+1. ESLint and Prettier
+2. Type checking with `tsc --noEmit`
+3. Unit and integration tests with coverage
+4. Playwright end-to-end tests
+5. `npm audit --audit-level=high` and a Gitleaks scan of the full history
+6. AI PR review with `claude -p`, posted as a C.L.E.A.R. comment ([ai-review.yml](.github/workflows/ai-review.yml))
+7. Vercel preview deploy, checked to load ([deploy.yml](.github/workflows/deploy.yml))
+8. Production deploy on merge to `main`, only after every CI job passes ([deploy.yml](.github/workflows/deploy.yml)); Vercel does not deploy `main` itself
+
+Security gates from the course's eight-gate pipeline:
+- **Secrets detection:** a Gitleaks pre-commit hook (setup below) and Gitleaks in CI.
+- **Dependency scanning:** `npm audit` in CI.
+- **SAST:** the `security-reviewer` sub-agent checks each feature against the OWASP Top 10 rules in CLAUDE.md before the issue is marked done.
+- **Security acceptance criteria:** in the [Definition of Done](docs/engineering/definition-of-done.md).
+
+OWASP Top 10 awareness is documented under "Security" in [CLAUDE.md](CLAUDE.md).
+
+## Team process
+
+- **Sprints.** Sprint 1 ran November 24 to 30 and Sprint 2 December 1 to 10; release week is December 10 to 13. Dates, goals and owners are in [docs/plans/p3-sprints.md](docs/plans/p3-sprints.md), as GitHub milestones and on the [sprint board](https://github.com/users/Gingobell/projects/2).
+- **Issues and branches.** Every piece of work starts as a GitHub Issue with testable acceptance criteria (issue template in `.github/ISSUE_TEMPLATE/`), is built on its own branch and merges through a reviewed pull request.
+- **Reviews.** Each partner reviews the other's pull requests with one point per C.L.E.A.R. letter; the `clear-review` skill holds the steps.
+- **Standups.** Each partner posts async standups in the team Slack channel.
+- **Who does what.** Jingyi Fu: data model, database, accounts and hosting; chat with Gemini; capture, clarification, scheduling, goal steps and conflict explanations; editing the plan directly and in chat; check-ins in chat; integration tests; AI review and deploy stages. Sihui Lyu: progress, reminder and preference rules with their pages; Today and Week views; running reminders and check-ins; the Mac companion; Playwright and acceptance testing; CI check stages and security gates; the Playwright MCP server. Both: skills, sprints, standups, reviews of each other's pull requests, blog post and demo video. Details in [docs/plans/p3-work-split.md](docs/plans/p3-work-split.md).
 
 ## Getting started
 
@@ -135,9 +161,22 @@ npm run lint
 npm run dev         # http://localhost:3000
 ```
 
-**About the assistant's model.** The assistant uses Google's Gemini API on the free tier, where Google may use what is typed in chat to improve its products. Each request sends only what it needs: the current message, the time zone and the current time, plus the titles of tasks with an open deadline question and of what the message just saved, so the assistant can ask about them, your confirmed preferences, so it can tell which one a new task falls under, the titles of your active goals, so it can suggest steps for one you ask about, and the titles of up to 30 of your open tasks, so it can tell which one you say you are stuck on.
+Tests need nothing else. The Playwright tests (`npm run build`, then `npm run test:e2e`) need only placeholder values for `DATABASE_NEON_AUTH_BASE_URL` and `NEON_AUTH_COOKIE_SECRET`, because the sign-in check reads them on every request.
 
-Tests need no database, auth service or model key; model calls use a test double. The Playwright tests (`npm run build`, then `npm run test:e2e`) need only placeholder values for `DATABASE_NEON_AUTH_BASE_URL` and `NEON_AUTH_COOKIE_SECRET`, because the sign-in check reads them on every request. To run the app against real ones, copy `.env.example` to `.env.local`, set `DATABASE_URL` and `DATABASE_URL_UNPOOLED` to a Neon development branch, set `DATABASE_NEON_AUTH_BASE_URL` to that branch's Auth URL (Neon Console, Auth settings) and `NEON_AUTH_COOKIE_SECRET` to the output of `openssl rand -base64 32`, set `GEMINI_API_KEY` to a key from https://aistudio.google.com/apikey created in a Google Cloud project without billing (free tier), then run `npm run db:migrate`. Every page except `/sign-in` and `/sign-up` asks you to sign in.
+To run the app against real services:
+
+1. Copy `.env.example` to `.env.local`.
+2. Set `DATABASE_URL` and `DATABASE_URL_UNPOOLED` to a Neon development branch.
+3. Set `DATABASE_NEON_AUTH_BASE_URL` to that branch's Auth URL (Neon Console, Auth settings) and `NEON_AUTH_COOKIE_SECRET` to the output of `openssl rand -base64 32`.
+4. Set `GEMINI_API_KEY` to a key from https://aistudio.google.com/apikey, created in a Google Cloud project without billing (free tier).
+5. Run `npm run db:migrate`, then `npm run dev`. Every page except `/sign-in` and `/sign-up` asks you to sign in.
+
+The Mac companion has its own setup in [desktop/README.md](desktop/README.md).
+
+**About the assistant's model.** The assistant uses Google's Gemini API on the free tier, where Google may use what is sent to improve its products. Each call sends only what it needs:
+- Reading a message: the message, your time zone and the current time, the titles of tasks with an open question, your confirmed preferences, the titles of your active goals, and up to 30 of your scheduled time blocks (title and time) and open tasks (title and deadline), so it can tell which item you mean.
+- Wording the reply: only the facts the app has just saved, such as titles, deadlines and proposed times.
+- Wording a check-in: the titles and times of today's time blocks.
 
 ### Secret scan before every commit
 
@@ -148,10 +187,20 @@ brew install gitleaks
 git config core.hooksPath .githooks
 ```
 
-If Gitleaks is missing, the hook stops the commit and says how to install it. CI also scans the full history with Gitleaks and runs `npm audit --audit-level=high`.
+If Gitleaks is missing, the hook stops the commit and says how to install it.
 
-### Pipeline and deploys
+### Pipeline secrets
 
-Every pull request runs the checks in CI, waits for its Vercel preview and checks that it loads, and gets one automated C.L.E.A.R. review from Claude Code as a comment. A merge to `main` deploys to production only after every CI job passes; Vercel no longer deploys `main` on its own. The repository needs the secret `VERCEL_TOKEN`, one of the secrets `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`, and the variables `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`; details are under Commands in [CLAUDE.md](CLAUDE.md).
+The pipeline needs the repository secret `VERCEL_TOKEN`, one of the secrets `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`, and the variables `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`; details are under Commands in [CLAUDE.md](CLAUDE.md).
 
-Built with Next.js, TypeScript and Vitest. Stack decisions are recorded in [CLAUDE.md](CLAUDE.md).
+## Read next
+
+| To learn | Read |
+| --- | --- |
+| What the product does and its acceptance criteria | [docs/product/PRD.md](docs/product/PRD.md) |
+| Course requirements, their status and evidence | [docs/plans/p3-requirements.md](docs/plans/p3-requirements.md) |
+| Who owns each area and deliverable | [docs/plans/p3-work-split.md](docs/plans/p3-work-split.md) |
+| Sprint dates and goals | [docs/plans/p3-sprints.md](docs/plans/p3-sprints.md) |
+| UI style and design rules | [DESIGN.md](DESIGN.md) |
+| Stack, architecture, conventions and the rule file index for AI agents | [CLAUDE.md](CLAUDE.md) |
+| How each feature was planned | `docs/plans/<feature>.md` |
