@@ -10,6 +10,8 @@ import { deliverDueRemindersAction } from "@/server/reminders/actions";
 // depends on notifications alone (PRD Section 7).
 
 const POLL_MS = 60_000;
+// Just over the server's 30-second limit between checks (src/server/reminders/throttle.ts).
+const SKIPPED_RETRY_MS = 31_000;
 
 type Permission = NotificationPermission | "unsupported";
 
@@ -55,9 +57,13 @@ export function ReminderPoller() {
   const [permission, setPermission] = useState<Permission>("default");
 
   useEffect(() => {
-    async function check() {
+    let retry: number | undefined;
+    async function check(first = false) {
       const result = await deliverDueRemindersAction();
-      if (result.status === "error") return;
+      // A reload or a new tab within 30 seconds of another check is skipped; check again soon so the list
+      // does not wait a full minute to appear.
+      if (result.status === "skipped" && first) retry = window.setTimeout(() => void check(), SKIPPED_RETRY_MS);
+      if (result.status !== "delivered") return;
       setUpcoming(result.upcoming);
       const allowed = currentPermission() === "granted";
       for (const reminder of result.delivered) if (reminder.notify && allowed) notify(reminder);
@@ -67,12 +73,13 @@ export function ReminderPoller() {
     // The first check runs after mount; the server has no Notification API, so the first render cannot know it.
     const first = window.setTimeout(() => {
       setPermission(currentPermission());
-      void check();
+      void check(true);
     }, 0);
     const timer = window.setInterval(() => void check(), POLL_MS);
     return () => {
       window.clearTimeout(first);
       window.clearInterval(timer);
+      window.clearTimeout(retry);
     };
   }, []);
 
