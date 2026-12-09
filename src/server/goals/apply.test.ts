@@ -5,7 +5,9 @@ import { scopeToUser, type ScopedRepositories } from "@/data/scoped-repositories
 import type { ApplyContext } from "@/server/preferences/apply";
 import {
   acceptProposedStep,
+  changeGoalCategory,
   confirmGoal,
+  deadlineText,
   correctStep,
   goalsView,
   rejectProposedStep,
@@ -238,5 +240,47 @@ describe("goalsView (G1)", () => {
     expect(view.completed.map((entry) => entry.goal.id)).toEqual(["g2"]);
     expect(view.canceled.map((entry) => entry.goal.id)).toEqual(["g3"]);
     expect(view.canceled[0]?.steps.map((task) => task.id)).toEqual(["s4"]);
+  });
+});
+
+describe("goal category (acceptance A2)", () => {
+  it("changes a goal's category, trimmed", async () => {
+    expect(await changeGoalCategory(context, at("g1"), "  School ")).toEqual({ status: "saved" });
+    expect((await repos.goals.get("g1"))?.category).toBe("School");
+  });
+
+  it("refuses an empty category and keeps the old one", async () => {
+    expect(await changeGoalCategory(context, at("g1"), "   ")).toMatchObject({ status: "error" });
+    expect((await repos.goals.get("g1"))?.category).toBe("Coursework");
+  });
+
+  it("refuses a change from a page that showed an older version", async () => {
+    await repos.goals.save({ ...goal("g1"), title: "Renamed elsewhere", version: 1 });
+    expect(await changeGoalCategory(context, at("g1"), "School")).toMatchObject({ status: "error" });
+    expect((await repos.goals.get("g1"))?.category).toBe("Coursework");
+  });
+
+  it("cannot change another user's goal", async () => {
+    await otherRepos.goals.save({ ...goal("g2"), userId: OTHER });
+    expect(await changeGoalCategory(context, at("g2"), "School")).toMatchObject({ status: "error" });
+    expect((await otherRepos.goals.get("g2"))?.category).toBe("Coursework");
+  });
+});
+
+describe("deadline text (acceptance A1)", () => {
+  const zone = "America/Los_Angeles";
+
+  it("shows an external deadline as due, in the user's time zone", () => {
+    expect(deadlineText({ at: "2026-12-11T07:59:00Z", source: "external" }, zone)).toBe("Due Thu, Dec 10, 11:59 PM");
+  });
+
+  it("shows an agreed deadline as a target date", () => {
+    expect(deadlineText({ at: "2026-12-12T07:59:00Z", source: "agreed" }, zone)).toBe(
+      "Target date Fri, Dec 11, 11:59 PM",
+    );
+  });
+
+  it("says when there is no deadline", () => {
+    expect(deadlineText(undefined, zone)).toBe("No deadline");
   });
 });

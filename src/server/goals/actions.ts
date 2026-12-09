@@ -5,6 +5,7 @@ import { Temporal } from "temporal-polyfill";
 import type { ApplyContext, ApplyResult } from "@/server/preferences/apply";
 import {
   acceptProposedStep,
+  changeGoalCategory,
   confirmGoal,
   correctStep,
   rejectProposedStep,
@@ -12,7 +13,7 @@ import {
   type ShownRecord,
   type ShownReport,
 } from "@/server/goals/apply";
-import { parseShown, parseShownReport, parseStepReport, parseTaskStatus } from "@/server/goals/input";
+import { parseCategory, parseShown, parseShownReport, parseStepReport, parseTaskStatus } from "@/server/goals/input";
 import type { Parsed } from "@/server/preferences/input";
 import { getCurrentUser } from "@/server/session";
 
@@ -61,4 +62,14 @@ export async function correctStepAction(shown: ShownReport, _state: ActionState,
 
 export async function confirmGoalAction(shown: ShownRecord): Promise<ApplyResult> {
   return withShown(parseShown(shown), confirmGoal);
+}
+
+export async function changeGoalCategoryAction(
+  shown: ShownRecord,
+  _state: ActionState,
+  form: FormData,
+): Promise<ApplyResult> {
+  const category = parseCategory(form.get("category"));
+  if (category.kind === "invalid") return rejected(category.error);
+  return withShown(parseShown(shown), (context, goal) => changeGoalCategory(context, goal, category.value));
 }

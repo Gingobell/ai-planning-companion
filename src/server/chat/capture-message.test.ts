@@ -981,6 +981,12 @@ describe("captureMessage: learning preferences in chat (#20)", () => {
 
     expect((await repos.openQuestions.list()).map((q) => q.id).sort()).toEqual(["msg-1:condition:0", BLOG_QUESTION]);
   });
+
+  it("L2: gives the model the condition question to ask the user, so it does not repeat the instruction (#106)", () => {
+    expect(replySystemPrompt()).toContain("Is CONDITION just for today, or does it keep happening?");
+    expect(replySystemPrompt()).toContain("If it keeps happening, I can plan this way from now on: PROPOSAL.");
+    expect(replySystemPrompt()).not.toContain("plan by its proposal");
+  });
 });
 
 describe("captureMessage: answering a condition question (#20)", () => {
@@ -2068,5 +2074,32 @@ describe("captureMessage: fixed commitments stated in chat (#104)", () => {
   it("tells the extraction model to read one-time commitments and the reply model to confirm them", () => {
     expect(captureSystemPrompt()).toContain("add it to commitments, not to items");
     expect(replySystemPrompt()).toContain("commitmentsSaved");
+  });
+});
+
+describe("captureMessage: a deadline stated in the message is kept (#105)", () => {
+  it("a goal with a stated deadline keeps it, and no deadline question is asked for it", async () => {
+    const thesis: ExtractedItem = {
+      kind: "goal",
+      title: "Finish my thesis draft",
+      category: "School",
+      deadline: { localDate: "2026-12-20", statedByUser: true },
+    };
+    const { run, requests } = capture("Finish my thesis draft by December 20.", extracted(thesis), NO_PHRASING);
+    await run();
+
+    expect((await repos.goals.list()).map((goal) => goal.deadline?.source)).toEqual(["external"]);
+    expect(JSON.parse(requests[1]?.prompt ?? "{}")).toMatchObject({ questions: [] });
+  });
+
+  it("tells the extraction model that work to finish by a named date is a task with that deadline", () => {
+    expect(captureSystemPrompt()).toContain("finish my thesis draft by December 20");
+    expect(captureSystemPrompt()).toContain("keeps that date as its deadline");
+  });
+
+  it("tells the reply model never to ask for a detail the questions field does not list", () => {
+    expect(replySystemPrompt()).toContain(
+      "Never ask for a deadline, duration or working hours that questions does not list",
+    );
   });
 });

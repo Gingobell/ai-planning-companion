@@ -3,6 +3,7 @@
 import type { TaskStatus } from "@/domain/records";
 import {
   acceptStepAction,
+  changeGoalCategoryAction,
   confirmGoalAction,
   correctStepAction,
   rejectStepAction,
@@ -17,6 +18,9 @@ export interface StepRow {
   // The version this page showed, so an action on a stale page never overwrites a newer change.
   version: number;
   title: string;
+  category: string;
+  // Already in words, such as "Due Thu, Dec 10, 11:59 PM", "Target date ..." or "No deadline".
+  deadline: string;
   status: TaskStatus;
   proposed: boolean;
 }
@@ -40,13 +44,18 @@ const isOpen = (status: TaskStatus) => status !== "completed" && status !== "can
 // Each click gets its own report id, so a retry of that click saves once and a later session counts again.
 const report = (step: StepRow) => ({ id: step.id, version: step.version, reportId: crypto.randomUUID() });
 
-// Renaming goes through direct editing (#16), which checks the version and keeps the edit undoable.
+const text = (form: FormData, name: string) => {
+  const value = form.get(name);
+  return typeof value === "string" ? value : "";
+};
+
+// Renaming and changing the category go through direct editing (#16), which checks the version and keeps the
+// edit undoable.
 async function renameStep(step: StepRow, form: FormData): Promise<ApplyResult> {
-  const title = form.get("title");
   const outcome = await editTaskAction({
     taskId: step.id,
     version: step.version,
-    change: { title: typeof title === "string" ? title : "" },
+    change: { title: text(form, "title"), category: text(form, "category") },
   });
   return outcome.status === "saved" ? { status: "saved" } : outcome;
 }
@@ -68,6 +77,9 @@ function StepRowItem({ step }: { step: StepRow }) {
           <span className={`${pill} ${state.style}`}>{state.label}</span>
         )}
       </div>
+      <p className="text-sm text-muted">
+        {step.category} · {step.deadline}
+      </p>
 
       {step.proposed ? (
         <div className="flex flex-wrap items-start gap-s2">
@@ -110,8 +122,8 @@ function StepRowItem({ step }: { step: StepRow }) {
         <div className="flex flex-col gap-s3 pt-s2">
           <ActionForm
             action={(_state, form) => renameStep(step, form)}
-            submitLabel="Rename"
-            ariaLabel={`Rename ${step.title}`}
+            submitLabel="Save"
+            ariaLabel={`Rename or recategorize ${step.title}`}
           >
             <Field label="Name">
               <input
@@ -120,6 +132,16 @@ function StepRowItem({ step }: { step: StepRow }) {
                 required
                 maxLength={200}
                 defaultValue={step.title}
+                className={inputStyle}
+              />
+            </Field>
+            <Field label="Category">
+              <input
+                key={step.version}
+                name="category"
+                required
+                maxLength={200}
+                defaultValue={step.category}
                 className={inputStyle}
               />
             </Field>
@@ -185,5 +207,32 @@ export function ConfirmGoal({
         Yes, goal reached
       </ActionButton>
     </div>
+  );
+}
+
+// Categories are suggestions the user can change (PRD US-01).
+export function GoalCategory({ goal }: { goal: { id: string; version: number; title: string; category: string } }) {
+  return (
+    <details className="text-sm text-muted">
+      <summary className="cursor-pointer">Change category</summary>
+      <div className="pt-s2">
+        <ActionForm
+          action={(state, form) => changeGoalCategoryAction({ id: goal.id, version: goal.version }, state, form)}
+          submitLabel="Save"
+          ariaLabel={`Change the category of ${goal.title}`}
+        >
+          <Field label="Category">
+            <input
+              key={goal.version}
+              name="category"
+              required
+              maxLength={200}
+              defaultValue={goal.category}
+              className={inputStyle}
+            />
+          </Field>
+        </ActionForm>
+      </div>
+    </details>
   );
 }
