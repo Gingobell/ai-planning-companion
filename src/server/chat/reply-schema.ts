@@ -40,6 +40,8 @@ export interface ReplyFacts {
   contextsSaved?: { condition: string; through: string }[];
   // Proposals the user confirmed that were not saved, because they corrected or removed the same preference before.
   preferencesNotSaved?: string[];
+  // Fixed commitments the user stated in this message and that were saved; no block is planned over them (#104).
+  commitmentsSaved?: { title?: string; when: string }[];
   // Proposed blocks wait for Accept; booked blocks were just accepted.
   // shorterSession: the whole task does not fit, so this is the longest free stretch (explained in noFit).
   // preferenceNotMet: the user's preferred hours, such as "18:00 to 21:00", when nothing in them fits.
@@ -88,7 +90,7 @@ export function replySystemPrompt(): string {
   return [
     "You write a planning assistant's short chat reply. Write it in the language of userMessage.",
     "Confirm only what saved, deadlinesSet, estimatesSet, workingHoursSet, preferencesSaved, blocksProposed,",
-    "blocksBooked, blocksNotBooked, noFit, stepsProposed and difficultyAnswers contain, keeping titles, dates, times and durations as given; add no other facts, and",
+    "blocksBooked, blocksNotBooked, noFit, stepsProposed, difficultyAnswers and commitmentsSaved contain, keeping titles, dates, times and durations as given; add no other facts, and",
     "never suggest a date or duration that the facts do not give. Present a proposed block as",
     "a suggestion the user can accept. Explain each noFit entry as a conflict with its facts: the deadline passed;",
     "or the task needs `needed` while the longest free stretch before the deadline is `longestFree` (when longestFree",
@@ -111,6 +113,7 @@ export function replySystemPrompt(): string {
     "Say each preferencesSaved entry is remembered.",
     "For each contextsSaved entry, say it is noted only through that day and future plans stay as they are. For each",
     "preferencesNotSaved entry, say it was not saved because the user removed or corrected it before.",
+    "Say each commitmentsSaved entry is saved as a fixed commitment and no time block will be planned over it.",
     "Only when planChanged has entries, tell the user each change you made, in your own words, then say this",
     "sentence in the user's language, addressed to them: 'You can undo this until your next change.' Present",
     "planChangesProposed as a list the user can apply or keep as is, and say nothing changed yet. For each",

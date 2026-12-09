@@ -26,6 +26,7 @@ import {
 } from "@/domain/clarification/difficulty-question";
 import { applyEffortAnswers, effortQuestionId, type EffortAnswer } from "@/domain/clarification/effort-questions";
 import { statedPreferences } from "@/domain/clarification/stated-preferences";
+import { statedCommitments } from "@/domain/capture/stated-commitments";
 import type { Goal, Id, IsoWeekday, OpenQuestion, Task, TimeBlock, WeeklyAvailability } from "@/domain/records";
 import {
   checkProposedBlock,
@@ -269,6 +270,7 @@ export function templateReply(facts: ReplyFacts): { reply: string; questions: st
     (facts.preferencesSaved ?? []).length === 0 &&
     (facts.contextsSaved ?? []).length === 0 &&
     (facts.preferencesNotSaved ?? []).length === 0 &&
+    (facts.commitmentsSaved ?? []).length === 0 &&
     (facts.stepsProposed ?? []).length === 0 &&
     facts.checkInAnswered !== true &&
     (facts.difficultyAnswers ?? []).length === 0 &&
@@ -296,6 +298,10 @@ export function templateReply(facts: ReplyFacts): { reply: string; questions: st
     ),
     ...(facts.preferencesNotSaved ?? []).map(
       (preference) => `I did not save "${preference}", because you removed or corrected it before.`,
+    ),
+    ...(facts.commitmentsSaved ?? []).map(
+      ({ title, when }) =>
+        `Saved your fixed commitment${title === undefined ? "" : ` "${title}"`}, ${when}; no time block will be planned over it.`,
     ),
     ...((facts.planChanged ?? []).length === 0
       ? []
@@ -490,6 +496,20 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
     maxTitleLength: MAX_TEXT_LENGTH,
   });
   for (const step of plannedSteps) if (!isKept(await repos.tasks.save(step))) return { kind: "save-failed" };
+  // A fixed commitment the user states is a fact, saved before planning so no block is proposed over it (#104).
+  const newCommitments = statedCommitments(extraction.value.commitments ?? [], {
+    userId,
+    messageId,
+    timeZone,
+    now,
+    maxTitleLength: MAX_TEXT_LENGTH,
+  });
+  for (const commitment of newCommitments) {
+    if (!isKept(await repos.fixedCommitments.save(commitment))) return { kind: "save-failed" };
+  }
+  const commitments = await repos.fixedCommitments.list();
+  // Read back by id, so a retry of the message reports the commitments its first attempt saved.
+  const commitmentsSaved = fromMessage(commitments, messageId);
   const goals = fromMessage(await repos.goals.list(), messageId);
   const { tasks, steps: goalSteps } = tasksFromMessage(await repos.tasks.list(), messageId);
 
@@ -613,7 +633,7 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
         ? checkProposedBlock({
             block: chosenBlock,
             blocks: await repos.timeBlocks.list(),
-            commitments: await repos.fixedCommitments.list(),
+            commitments,
             now,
           })
         : undefined;
@@ -664,7 +684,7 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
     tasks: candidates,
     user: currentUser,
     blocks: await repos.timeBlocks.list(),
-    commitments: await repos.fixedCommitments.list(),
+    commitments,
     questions: allQuestions,
     now: rejected === undefined ? now : laterThan(now, rejected.end),
     limit: MAX_QUESTIONS_PER_REPLY - askedDeadlines.length - otherFollowUps.length,
@@ -826,6 +846,10 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
       through: describeDate(Temporal.Instant.from(endsAt).subtract({ milliseconds: 1 }).toString(), timeZone),
     })),
     preferencesNotSaved: conditionChanges.rejected.map(describePreference),
+    commitmentsSaved: commitmentsSaved.map((commitment) => ({
+      ...(commitment.title === undefined ? {} : { title: commitment.title }),
+      when: describeBlock(commitment, timeZone),
+    })),
     blocksProposed: proposals.map((step) => ({
       task: step.task.title,
       when: describeBlock(step.block, timeZone),
