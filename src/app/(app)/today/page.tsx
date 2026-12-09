@@ -6,6 +6,7 @@ import { loadSchedule } from "@/server/schedule/load";
 import { getCurrentUser } from "@/server/session";
 import { DayList } from "@/components/schedule/schedule-views";
 import { EditStatus } from "@/components/schedule/edit-status";
+import { CommitmentForm } from "@/components/schedule/commitment-form";
 
 async function TodayContent() {
   const current = await getCurrentUser();
@@ -30,6 +31,7 @@ async function TodayContent() {
         </h2>
         <p className="text-sm text-muted">Times are in your time zone, {timeZone.replaceAll("_", " ")}.</p>
       </div>
+      <CommitmentForm today={today} />
       <EditStatus>
         <DayList
           items={items}

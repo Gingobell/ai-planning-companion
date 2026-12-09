@@ -35,3 +35,12 @@ Error: not implemented
       Tests  13 failed | 719 passed (732)
 exit code: 1
 
+=== commitment form green ===
+Time: 2026-12-09 00:08 PST
+Base commit: 9cd09bb
+$ npx vitest run
+ RUN  v4.1.12 <repo>
+ Test Files  61 passed (61)
+      Tests  732 passed (732)
+exit code: 0
+
