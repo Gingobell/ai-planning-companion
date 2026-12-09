@@ -2001,3 +2001,30 @@ describe("templateReply and prompts: help when the user feels stuck (#19)", () =
     expect(replySystemPrompt()).toContain("I marked TASK as blocked; you can change that on the Goals page.");
   });
 });
+
+describe("captureMessage: a deadline stated in the message is kept (#105)", () => {
+  it("a goal with a stated deadline keeps it, and no deadline question is asked for it", async () => {
+    const thesis: ExtractedItem = {
+      kind: "goal",
+      title: "Finish my thesis draft",
+      category: "School",
+      deadline: { localDate: "2026-12-20", statedByUser: true },
+    };
+    const { run, requests } = capture("Finish my thesis draft by December 20.", extracted(thesis), NO_PHRASING);
+    await run();
+
+    expect((await repos.goals.list()).map((goal) => goal.deadline?.source)).toEqual(["external"]);
+    expect(JSON.parse(requests[1]?.prompt ?? "{}")).toMatchObject({ questions: [] });
+  });
+
+  it("tells the extraction model that work to finish by a named date is a task with that deadline", () => {
+    expect(captureSystemPrompt()).toContain("finish my thesis draft by December 20");
+    expect(captureSystemPrompt()).toContain("keeps that date as its deadline");
+  });
+
+  it("tells the reply model never to ask for a detail the questions field does not list", () => {
+    expect(replySystemPrompt()).toContain(
+      "Never ask for a deadline, duration or working hours that questions does not list",
+    );
+  });
+});

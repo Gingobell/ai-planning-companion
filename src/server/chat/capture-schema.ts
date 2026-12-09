@@ -264,7 +264,9 @@ export function captureSystemPrompt(): string {
   return [
     "You extract goals and tasks from one message a user sends to a planning assistant.",
     "Return every goal or task the message mentions, and nothing the message does not mention.",
-    "A goal is a desired outcome (land an internship); a task is one concrete action (submit lab 5).",
+    "A goal is a desired outcome (land an internship); a task is one concrete action (submit lab 5). Work the user",
+    "will finish by a date they name, such as 'finish my thesis draft by December 20', is a task, and any goal or",
+    "task the message gives a date for keeps that date as its deadline.",
     "Never invent a deadline. Include one only when the message names a date or day; resolve relative",
     "days such as 'Thursday' against the current local date given in the prompt, and set statedByUser",
     "to true only when the user said it. Keep titles in the user's language. Include an estimate only when",
