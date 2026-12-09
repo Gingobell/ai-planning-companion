@@ -1,0 +1,37 @@
+Issue #104, Today and Week side: add and remove fixed commitments with a form. Chat side is #114.
+=== commitment form red ===
+Time: 2026-12-08 23:48 PST
+Base commit: 0a9d291
+$ npx vitest run
+     22|   throw new Error("not implemented");
+       |         ^
+     23| }
+     24|
+ ❯ src/server/schedule/commitments.test.ts:77:18
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/13]⎯
+ FAIL  src/server/schedule/commitments.test.ts > removeCommitment > refuses a page that showed an older version
+Error: not implemented
+ ❯ removeCommitment src/server/schedule/commitments.ts:22:9
+     20|   void context;
+     21|   void shown;
+     22|   throw new Error("not implemented");
+       |         ^
+     23| }
+     24|
+ ❯ src/server/schedule/commitments.test.ts:84:18
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/13]⎯
+ FAIL  src/server/schedule/commitments.test.ts > removeCommitment > never removes another user's commitment
+Error: not implemented
+ ❯ removeCommitment src/server/schedule/commitments.ts:22:9
+     20|   void context;
+     21|   void shown;
+     22|   throw new Error("not implemented");
+       |         ^
+     23| }
+     24|
+ ❯ src/server/schedule/commitments.test.ts:90:18
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/13]⎯
+ Test Files  2 failed | 59 passed (61)
+      Tests  13 failed | 719 passed (732)
+exit code: 1
+
