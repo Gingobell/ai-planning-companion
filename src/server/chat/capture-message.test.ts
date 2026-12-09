@@ -979,6 +979,12 @@ describe("captureMessage: learning preferences in chat (#20)", () => {
 
     expect((await repos.openQuestions.list()).map((q) => q.id).sort()).toEqual(["msg-1:condition:0", BLOG_QUESTION]);
   });
+
+  it("L2: gives the model the condition question to ask the user, so it does not repeat the instruction (#106)", () => {
+    expect(replySystemPrompt()).toContain("Is CONDITION just for today, or does it keep happening?");
+    expect(replySystemPrompt()).toContain("If it keeps happening, I can plan this way from now on: PROPOSAL.");
+    expect(replySystemPrompt()).not.toContain("plan by its proposal");
+  });
 });
 
 describe("captureMessage: answering a condition question (#20)", () => {
