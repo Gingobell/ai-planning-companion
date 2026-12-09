@@ -19,6 +19,12 @@ import {
   type ConditionAnswer,
   type ProposedPreference,
 } from "@/domain/clarification/condition-question";
+import {
+  applyDifficultyAnswers,
+  difficultyQuestions,
+  listedTasks,
+  type DifficultyAnswer,
+} from "@/domain/clarification/difficulty-question";
 import { applyEffortAnswers, effortQuestionId, type EffortAnswer } from "@/domain/clarification/effort-questions";
 import { statedPreferences } from "@/domain/clarification/stated-preferences";
 import type { Goal, Id, IsoWeekday, OpenQuestion, Task, TimeBlock, WeeklyAvailability } from "@/domain/records";
@@ -77,12 +83,13 @@ const replyId = (messageId: Id) => `${messageId}:reply`;
 // not be saved for this user, so the flow stops instead of reporting success (PRD Section 7).
 const isKept = (result: SaveResult<unknown>) => result.kind !== "not-found";
 
-// Records created from a message carry its id as a prefix and their position as a suffix (planCapture).
+// Records created from a message carry its id as a prefix and their position as a suffix (planCapture), as in
+// "<message>:task:0". A record built later from one of its questions, such as "<message>:difficulty:0:step", is not.
 function fromMessage<T extends { id: Id }>(records: T[], messageId: Id): T[] {
+  const prefix = `${messageId}:`;
+  const own = (id: Id) => id.startsWith(prefix) && id.slice(prefix.length).split(":").length === 2;
   const position = (id: Id) => Number(id.slice(id.lastIndexOf(":") + 1));
-  return records
-    .filter((record) => record.id.startsWith(`${messageId}:`))
-    .sort((a, b) => position(a.id) - position(b.id));
+  return records.filter((record) => own(record.id)).sort((a, b) => position(a.id) - position(b.id));
 }
 
 // The tasks a message captured and the steps it proposed for goals (#18). Steps wait for the user on the Goals
@@ -164,6 +171,9 @@ function templateQuestion(question: ReplyQuestion): string {
       return `When do you usually work, so I can plan "${question.task}"? For example, weekdays 9:00 to 17:00.`;
     case "condition":
       return `Is "${question.condition}" only for today? If it happens often, I can plan this from now on: ${question.proposal}.`;
+    // Only the question: no advice before the user says what is hard (PRD US-03).
+    case "difficulty":
+      return `What makes "${question.task}" hard right now?`;
   }
 }
 
@@ -192,6 +202,18 @@ function templateSteps({ goal, steps }: NonNullable<ReplyFacts["stepsProposed"]>
     `Suggested steps for "${goal}": ${listed.join("; ")}. You can accept, edit or reject each one on the Goals page; ` +
     "nothing is planned until you accept it."
   );
+}
+
+// A smaller step is a suggestion with the assistant's own estimate; a task is blocked only on a reported blocker.
+function templateDifficulty({ task, smallerStep, blocked }: NonNullable<ReplyFacts["difficultyAnswers"]>[number]) {
+  const step =
+    smallerStep === undefined
+      ? ""
+      : ` A smaller first step could be "${smallerStep.title}"` +
+        (smallerStep.estimate === undefined ? "" : ` (my estimate: ${smallerStep.estimate})`) +
+        "; you can accept or reject it on the Goals page, and nothing changes until you accept it.";
+  const block = blocked ? ` I marked "${task}" as blocked; you can change that on the Goals page.` : "";
+  return `Thanks for telling me what makes "${task}" hard.${step}${block}`;
 }
 
 function templateProposal({ task, when, shorterSession, preferenceNotMet }: ReplyFacts["blocksProposed"][number]) {
@@ -247,6 +269,7 @@ export function templateReply(facts: ReplyFacts): { reply: string; questions: st
     (facts.preferencesNotSaved ?? []).length === 0 &&
     (facts.stepsProposed ?? []).length === 0 &&
     facts.checkInAnswered !== true &&
+    (facts.difficultyAnswers ?? []).length === 0 &&
     facts.noFit.length === 0 &&
     facts.questions.length === 0;
   const confirmations = [
@@ -254,6 +277,7 @@ export function templateReply(facts: ReplyFacts): { reply: string; questions: st
     ...(facts.checkInAnswered === true ? ["Thanks for the update."] : []),
     ...(items.length === 0 ? [] : [`Saved ${items.join("; ")}.`]),
     ...(facts.stepsProposed ?? []).map(templateSteps),
+    ...(facts.difficultyAnswers ?? []).map(templateDifficulty),
     ...facts.deadlinesSet.map(({ task, due, kind }) => `Set the ${kind} of "${task}" to ${due}.`),
     ...facts.estimatesSet.map(({ task, duration, kind }) => `Saved ${kind} for "${task}": ${duration}.`),
     ...(facts.workingHoursSet === undefined ? [] : [`Saved your working hours: ${facts.workingHoursSet}.`]),
@@ -291,7 +315,7 @@ async function phraseReply(model: LanguageModel, facts: ReplyFacts) {
   return templateReply(facts);
 }
 
-const OPEN_TOPICS = new Set<OpenQuestion["topic"]>(["deadline", "effort", "availability", "condition"]);
+const OPEN_TOPICS = new Set<OpenQuestion["topic"]>(["deadline", "effort", "availability", "condition", "difficulty"]);
 const isOpen = (question: OpenQuestion) => question.status === "open" && OPEN_TOPICS.has(question.topic);
 const byId = (a: { id: Id }, b: { id: Id }) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
@@ -299,6 +323,7 @@ const DEADLINE_REPLIES = new Set(["gave-date", "no-deadline", "agrees", "decline
 const EFFORT_REPLIES = new Set(["gave-duration", "not-sure", "agrees", "declines"]);
 const AVAILABILITY_REPLIES = new Set(["gave-hours", "not-sure"]);
 const CONDITION_REPLIES = new Set(["temporary", "recurring"]);
+const DIFFICULTY_REPLIES = new Set(["explained"]);
 type ExtractedAnswer = NonNullable<CaptureExtractionOutput["answers"]>[number];
 
 // The model reads one list of open questions; each answer goes to the rules of its question's topic.
@@ -370,6 +395,8 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
   const confirmed = (await repos.preferences.list()).filter((preference) => preference.status === "confirmed");
   // The model may propose steps for one of these when the user asks to break it down (#18).
   const activeGoals = (await repos.goals.list()).filter((goal) => goal.status === "active").sort(byId);
+  // The user may say they are stuck on one of these (#19); only titles are sent.
+  const openTasks = listedTasks(tasksBefore);
   const extraction: ValidatedResult<CaptureExtractionOutput> =
     input.blockChoice !== undefined
       ? exact([])
@@ -403,6 +430,7 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
                       : `, ${preference.preferredWindow.start} to ${preference.preferredWindow.end}`),
                 ),
                 activeGoals.map((goal) => goal.title),
+                openTasks.map((task) => task.title),
               ),
             },
             captureExtractionSchema,
@@ -414,6 +442,7 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
     userId,
     messageId,
     timeZone,
+    now,
     preferenceScopes: confirmed.map((preference) => preference.scope),
   });
   // Goals first, so a task's goal exists before the task that points at it. A record that already
@@ -478,6 +507,11 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
     }),
     { questions: openQuestions, preferences: await repos.preferences.list(), userId, now, timeZone },
   );
+  // An explained difficulty may bring a smaller step, saved as a proposal, and a reported blocker (PRD US-03).
+  const difficultyChanges = applyDifficultyAnswers(
+    answersFor<DifficultyAnswer>(answers, openQuestions, "difficulty", DIFFICULTY_REPLIES),
+    { questions: openQuestions, tasks: tasksBefore, userId, now, maxTitleLength: MAX_TEXT_LENGTH },
+  );
 
   const askedDeadlines = chooseDeadlineQuestions({
     newTasks: tasks,
@@ -500,6 +534,7 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
       ...effortChanges.questions,
       ...availabilityChanges.questions,
       ...conditionChanges.questions,
+      ...difficultyChanges.questions,
     ].map((q) => [q.id, q]),
   );
   for (const followUp of [...deadlineChanges.followUps, ...effortChanges.followUps, ...availabilityChanges.followUps]) {
@@ -507,8 +542,18 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
       questionUpdates.set(followUp.id, { ...(questionUpdates.get(followUp.id) ?? followUp), askedIn: thisReply });
   }
   const taskUpdates = new Map<Id, Task>();
-  for (const task of [...deadlineChanges.tasks, ...effortChanges.tasks]) {
+  const changedTasks = [...deadlineChanges.tasks, ...effortChanges.tasks];
+  for (const task of changedTasks) {
     taskUpdates.set(task.id, { ...(taskUpdates.get(task.id) ?? task), ...task });
+  }
+  // A blocker changes only the status, on top of any deadline or estimate the same message set.
+  for (const task of difficultyChanges.blocked) {
+    taskUpdates.set(task.id, { ...(taskUpdates.get(task.id) ?? task), status: task.status });
+  }
+  for (const step of difficultyChanges.steps) if (!isKept(await repos.tasks.save(step))) return { kind: "save-failed" };
+  // The report is saved before its task, as on the Goals page, so a blocked task always has its report.
+  for (const report of difficultyChanges.reports) {
+    if (!isKept(await repos.progressReports.save(report))) return { kind: "save-failed" };
   }
   for (const task of taskUpdates.values()) if (!isKept(await repos.tasks.save(task))) return { kind: "save-failed" };
   for (const question of questionUpdates.values()) {
@@ -559,7 +604,7 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
   const latestTasks = await repos.tasks.list();
   const touchedIds = [
     ...tasks.map((task) => task.id),
-    ...taskUpdates.keys(),
+    ...changedTasks.map((task) => task.id),
     ...(availabilityChanges.user === undefined
       ? []
       : availabilityChanges.questions.flatMap((question) => (question.taskId === undefined ? [] : [question.taskId]))),
@@ -613,6 +658,8 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
           condition: latest.condition ?? "",
           proposal: latest.proposedPreference === undefined ? "" : describePreference(latest.proposedPreference),
         };
+      case "difficulty":
+        return { topic: "difficulty", task: title(latest.taskId) };
     }
   };
   // New questions from the scheduling steps, as records to save once they are worded.
@@ -648,13 +695,22 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
     0,
     MAX_QUESTIONS_PER_REPLY - deadlineAsks.length - otherFollowUps.length - newAsks.length - proposals.length,
   );
-  const conditionAsks = conditionQuestions((extraction.value.conditions ?? []).slice(0, room), {
+  // What makes a task hard is asked before conditions, since the user is waiting for help with it now (#19).
+  const difficultyAsks = difficultyQuestions(extraction.value.stuck ?? [], {
+    userId,
+    messageId,
+    listed: openTasks,
+    questions: earlierQuestions,
+  })
+    .slice(0, room)
+    .map((question) => ({ ...question, askedIn: thisReply }));
+  const conditionAsks = conditionQuestions((extraction.value.conditions ?? []).slice(0, room - difficultyAsks.length), {
     userId,
     messageId,
     now,
     timeZone,
   }).map((question) => ({ ...question, askedIn: thisReply }));
-  const asked = [...deadlineAsks, ...otherFollowUps, ...newAsks, ...conditionAsks];
+  const asked = [...deadlineAsks, ...otherFollowUps, ...newAsks, ...difficultyAsks, ...conditionAsks];
 
   const updatedTasks = [...taskUpdates.values()];
   // Grouped by goal id, so two goals with the same title keep their own steps.
@@ -667,6 +723,22 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
     });
     stepsByGoal.set(step.goalId, listed);
   }
+  const difficultyAnswers = difficultyChanges.questions.map((question) => {
+    const step = difficultyChanges.steps.find((candidate) => candidate.parentTaskId === question.taskId);
+    const blocked = difficultyChanges.blocked.some((task) => task.id === question.taskId);
+    return {
+      task: titleOf(question.taskId, tasksBefore),
+      ...(step === undefined
+        ? {}
+        : {
+            smallerStep: {
+              title: step.title,
+              ...(step.estimatedMinutes === undefined ? {} : { estimate: describeMinutes(step.estimatedMinutes) }),
+            },
+          }),
+      ...(blocked ? { blocked: true as const } : {}),
+    };
+  });
   const goalTitle = (goalId: Id | undefined) =>
     [...goals, ...activeGoals].find((goal) => goal.id === goalId)?.title ?? "";
   const facts: ReplyFacts = {
@@ -697,7 +769,12 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
     ...(availabilityChanges.user === undefined
       ? {}
       : { workingHoursSet: describeAvailability(availabilityChanges.user.availability) }),
-    preferencesSaved: [...stated, ...conditionChanges.preferences].map(describePreference),
+    // A preference the user restated with a new window is saved twice, the old one as corrected; only the new one
+    // is reported.
+    preferencesSaved: [
+      ...stated.filter((preference) => preference.status !== "corrected"),
+      ...conditionChanges.preferences,
+    ].map(describePreference),
     contextsSaved: conditionChanges.contexts.map(({ description, endsAt }) => ({
       condition: description,
       through: describeDate(Temporal.Instant.from(endsAt).subtract({ milliseconds: 1 }).toString(), timeZone),
@@ -730,6 +807,7 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
           stepsProposed: [...stepsByGoal].map(([goalId, proposed]) => ({ goal: goalTitle(goalId), steps: proposed })),
         }),
     ...(checkInAnswered ? { checkInAnswered: true } : {}),
+    ...(difficultyAnswers.length === 0 ? {} : { difficultyAnswers }),
   };
   const phrased = await phraseReply(model, facts);
 
