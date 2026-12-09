@@ -178,6 +178,33 @@ describe("answerQuestion", () => {
     expect((await alice.repos.openQuestions.get("lab:effort"))?.status).toBe("open");
   });
 
+  // An answer button that sends text, such as a working-hours option (#24): the model reads it.
+  it("keeps the question open when the model fails, and a retry with the same id answers it once", async () => {
+    scriptModel({ kind: "unavailable" });
+    expect(await sendMessage({ text: "It takes 90 minutes", messageId: MESSAGE })).toEqual({
+      status: "error",
+      error: "The assistant can't be reached right now. Your message is kept; please send it again.",
+    });
+    expect((await alice.repos.messages.list()).map((m) => m.role)).toEqual(["user"]);
+    expect((await alice.repos.openQuestions.get("lab:effort"))?.status).toBe("open");
+
+    scriptModel(
+      {
+        kind: "ok",
+        value: {
+          items: [],
+          answers: [{ questionIndex: 0, reply: "gave-duration", minutes: 90, statedByUser: true }],
+        },
+      },
+      NO_PHRASING,
+    );
+    expect(await sendMessage({ text: "It takes 90 minutes", messageId: MESSAGE })).toEqual({ status: "saved" });
+
+    expect((await alice.repos.messages.list()).map((m) => m.role).sort()).toEqual(["assistant", "user"]);
+    expect((await alice.repos.openQuestions.get("lab:effort"))?.status).toBe("answered");
+    expect((await alice.repos.tasks.get("lab"))?.estimatedMinutes).toBe(90);
+  });
+
   it("never lets another signed-in user answer Alice's question", async () => {
     stubs.current = db.as(BOB);
     scriptModel(NO_PHRASING, NO_PHRASING);

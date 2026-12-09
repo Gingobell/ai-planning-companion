@@ -39,9 +39,18 @@ export function Composer() {
   return (
     <form onSubmit={submit} className="flex flex-col gap-s2">
       {error && (
-        <p role="alert" className="rounded-md bg-rose-soft px-pad-sm py-s2 text-sm text-rose">
-          {error}
-        </p>
+        <div role="alert" className="flex flex-wrap items-center gap-s2 rounded-md bg-rose-soft px-pad-sm py-s2">
+          <p className="min-w-0 flex-1 text-sm break-words text-rose">{error}</p>
+          {/* Sends the text again with the same message id, so nothing is saved twice (#24). */}
+          <button
+            type="button"
+            disabled={pending || text.trim() === ""}
+            onClick={() => submit()}
+            className="inline-flex h-control-md items-center justify-center self-center rounded-md bg-surface px-pad-md text-control leading-none font-semibold text-ink-2 shadow-raised active:translate-y-px active:shadow-inset disabled:opacity-60"
+          >
+            Try again
+          </button>
+        </div>
       )}
       <div className="flex min-h-control-lg items-center gap-s2 rounded-xl bg-surface-3 px-s2 py-s1 shadow-inset">
         <label htmlFor="composer" className="sr-only">
