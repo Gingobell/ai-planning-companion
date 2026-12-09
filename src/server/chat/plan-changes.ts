@@ -185,7 +185,8 @@ function describeRefused(refused: RefusedChange, tasks: Task[], timeZone: string
   }
   const name = quoted(tasks.find((task) => task.id === refused.block.taskId)?.title);
   return {
-    item: `${name}, ${describeBlock(refused.block, timeZone)}`,
+    // The time the user or the assistant asked for, which is what was not done (Sihui's review of #93).
+    item: `${name} to ${describeBlock(refused.proposed, timeZone)}`,
     reason: explainBlockConflict(refused.conflict, context),
   };
 }

@@ -2,7 +2,7 @@ import { Temporal } from "temporal-polyfill";
 import { blockTimeConflict, type BlockConflict } from "@/domain/editing/edit-block";
 import { deadlineConflict, editTask, type TaskChange, type TaskConflict } from "@/domain/editing/edit-task";
 import type { UndoConflict } from "@/domain/editing/undo-edit";
-import type { EditedRecord, FixedCommitment, Goal, Id, Task, TimeBlock } from "@/domain/records";
+import type { EditedRecord, FixedCommitment, Goal, Id, Task, TimeBlock, TimeInterval } from "@/domain/records";
 
 // One change the user asks for in chat. statedByUser is false when the assistant chose the new value, which
 // makes it the assistant's own proposal (PRD Section 6 "Plan changes").
@@ -23,8 +23,9 @@ export interface ChatChangesInput extends PlanState {
   goals: Goal[];
 }
 
+// A refused block keeps the block as it is and the time it was asked to move to, which the reply names.
 export type RefusedChange =
-  | { target: "time-block"; block: TimeBlock; conflict: BlockConflict }
+  | { target: "time-block"; block: TimeBlock; proposed: TimeInterval; conflict: BlockConflict }
   | { target: "task"; task: Task; conflict: TaskConflict };
 
 export interface ChatChangesResult {
@@ -51,6 +52,40 @@ interface Attempt {
   planned: EditedRecord[];
   refused: RefusedChange[];
   stated: boolean;
+}
+
+const durationOf = ({ start, end }: TimeInterval) => Temporal.Instant.from(start).until(Temporal.Instant.from(end));
+
+// A time the assistant chose for a block is its suggestion, so when it overlaps another block or a fixed
+// commitment the block starts when that ends instead, keeping the length the assistant chose (Sihui's review of
+// #93). Earlier changes keep their times; later ones are placed after them. A time the user stated is never moved,
+// and every block is still checked afterwards, so one that now ends after its deadline is refused.
+function placeChosenTimes(
+  changes: ChatChange[],
+  blocks: Map<Id, TimeBlock>,
+  tasks: Map<Id, Task>,
+  input: ChatChangesInput,
+) {
+  const chosen = changes.filter(
+    (change): change is Extract<ChatChange, { kind: "move-block" }> =>
+      change.kind === "move-block" && !change.statedByUser && blocks.has(change.blockId),
+  );
+  const waiting = new Set(chosen.map((change) => change.blockId));
+  for (const { blockId } of chosen) {
+    waiting.delete(blockId);
+    let block = blocks.get(blockId) as TimeBlock;
+    const others = [...blocks.values()].filter((other) => !waiting.has(other.id));
+    const context = { task: tasks.get(block.taskId), blocks: others, commitments: input.commitments, now: input.now };
+    // Each step starts after one more block or commitment, so the loop ends within that many steps.
+    for (let step = 0; step <= others.length + input.commitments.length; step++) {
+      const conflict = blockTimeConflict(block, context);
+      if (conflict?.reason !== "overlaps-block" && conflict?.reason !== "overlaps-commitment") break;
+      const start = conflict.other.end;
+      const end = Temporal.Instant.from(start).add(durationOf(block)).toString();
+      block = { ...block, start, end };
+    }
+    blocks.set(blockId, block);
+  }
 }
 
 function attempt(changes: ChatChange[], input: ChatChangesInput): Attempt {
@@ -91,6 +126,8 @@ function attempt(changes: ChatChange[], input: ChatChangesInput): Attempt {
     touch(block.id, "time-block", block, change.statedByUser);
   }
 
+  placeChosenTimes(changes, blocks, tasks, input);
+
   // Every changed record is checked against the plan after all changes, so two blocks can swap times.
   const finalBlocks = [...blocks.values()];
   const planned: EditedRecord[] = [];
@@ -106,7 +143,14 @@ function attempt(changes: ChatChange[], input: ChatChangesInput): Attempt {
           now: input.now,
         };
         const conflict = blockTimeConflict(after, context);
-        if (conflict !== undefined) refused.push({ target: "time-block", block: original, conflict });
+        if (conflict !== undefined) {
+          refused.push({
+            target: "time-block",
+            block: original,
+            proposed: { start: after.start, end: after.end },
+            conflict,
+          });
+        }
       }
       planned.push(after === undefined ? { target, before: original } : { target, before: original, after });
     } else {

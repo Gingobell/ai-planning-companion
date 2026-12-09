@@ -11,7 +11,7 @@ The user changes tasks and time blocks in chat (PRD US-02, Section 6 "Plan chang
 ## Acceptance criteria (from issue #17, as testable statements)
 
 - **C1** An explicit single-item request in chat is saved at once, through the same rules as a direct edit; the reply says what changed and offers Undo, which restores it.
-- **C2** Changes affecting more than one block, or any change whose new value the user did not state (the assistant chose it), are saved as a proposed list and change nothing until the user presses Apply changes. Keep as is drops the list. Apply re-checks the latest saved state: a record changed since, or a new conflict, is explained and nothing is saved. An applied list can be undone as one edit.
+- **C2** Changes affecting more than one block, or any change whose new value the user did not state (the assistant chose it), are saved as a proposed list and change nothing until the user presses Apply changes. Keep as is drops the list. Apply re-checks the latest saved state: a record changed since, or a new conflict, is explained and nothing is saved. An applied list can be undone as one edit. When the assistant chose times that overlap another block or a fixed commitment, the block starts when that ends, keeping its length; a time the user stated is never moved.
 - **C3** A change made in chat shows in the Today and Week views, which read saved blocks through `loadSchedule`.
 - A change with a conflict (the same reasons as direct editing) is explained in the reply and not saved.
 
