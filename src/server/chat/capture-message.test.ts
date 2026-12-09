@@ -1527,12 +1527,24 @@ describe("captureMessage: editing the plan through conversation (#17)", () => {
     expect(replySystemPrompt()).toContain("You can undo this until your next change.");
   });
 
+  // Sihui's review of #93: the reply said only the Undo sentence when nothing changed, began a refusal with
+  // "That item" and called a removal "was done".
+  it("tells the reply model to say the Undo sentence only after a change, and to name each refused item", () => {
+    const prompt = replySystemPrompt();
+    expect(prompt).toContain("Only when planChanged has entries");
+    expect(prompt).toContain("name its item");
+    expect(prompt).not.toContain("Say each planChanged entry was done");
+  });
+
   it("explains a change with a conflict and saves nothing", async () => {
     const { result } = sendChange("msg-1", "Move the morning session to 1 pm.", [
       changes({ ...moveMorningToEvening(), start: local("2026-11-25", "13:00"), end: local("2026-11-25", "15:00") }),
       NO_PHRASING,
     ]);
-    expect(replyOf(await result)).toContain('That time overlaps "Lab 5 for CS6983"');
+    const reply = replyOf(await result);
+    // The refusal names the time the user asked for, not the block's old time (Sihui's review of #93).
+    expect(reply).toContain('I did not change "Lab 5 for CS6983" to Wed, Nov 25, 1:00 PM to 3:00 PM.');
+    expect(reply).toContain('That time overlaps "Lab 5 for CS6983"');
     expect(await repos.timeBlocks.get(morning.id)).toMatchObject({ start: morning.start });
     expect(await repos.planEdits.list()).toEqual([]);
   });

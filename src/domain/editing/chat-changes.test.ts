@@ -93,8 +93,18 @@ describe("planChatChanges: changes the user asks for in chat", () => {
     });
     expect(result.planned).toEqual([]);
     expect(result.refused).toEqual([
-      { target: "time-block", block: morning, conflict: { reason: "overlaps-commitment", other: lecture } },
-      { target: "time-block", block: afternoon, conflict: { reason: "in-the-past" } },
+      {
+        target: "time-block",
+        block: morning,
+        proposed: { start: lecture.start, end: lecture.end },
+        conflict: { reason: "overlaps-commitment", other: lecture },
+      },
+      {
+        target: "time-block",
+        block: afternoon,
+        proposed: { start: "2026-12-04T15:00:00Z", end: "2026-12-04T16:30:00Z" },
+        conflict: { reason: "in-the-past" },
+      },
     ]);
   });
 
@@ -145,6 +155,70 @@ describe("planChatChanges: changes the user asks for in chat", () => {
       changes: [move("missing", saturdayMorning), move(morning.id, { start: morning.start, end: morning.end })],
     });
     expect(result).toEqual({ planned: [], refused: [], needsConfirmation: false });
+  });
+});
+
+// Sihui's review of #93: "Move both of my blocks to the evening" got overlapping times from the model, so both
+// were refused.
+describe("planChatChanges: times the assistant chose for several blocks", () => {
+  // Saturday 6:00 to 8:00 PM and 6:00 to 9:00 PM in Los Angeles.
+  const sixToEight = { start: "2026-12-06T02:00:00Z", end: "2026-12-06T04:00:00Z" };
+  const sixToNine = { start: "2026-12-06T02:00:00Z", end: "2026-12-06T05:00:00Z" };
+
+  it("keeps the first block's time and starts the next one when it ends, with the length the assistant chose", () => {
+    const result = planChatChanges({
+      ...plan,
+      changes: [move(morning.id, sixToEight, false), move(afternoon.id, sixToNine, false)],
+    });
+    expect(result.refused).toEqual([]);
+    expect(result.needsConfirmation).toBe(true);
+    expect(result.planned.map((change) => change.after)).toEqual([
+      { ...morning, ...sixToEight },
+      { ...afternoon, start: "2026-12-06T04:00:00Z", end: "2026-12-06T07:00:00Z" },
+    ]);
+  });
+
+  it("starts a block the assistant put on a fixed commitment when the commitment ends", () => {
+    const result = planChatChanges({
+      ...plan,
+      changes: [move(morning.id, { start: lecture.start, end: "2026-12-05T22:00:00Z" }, false)],
+    });
+    expect(result.refused).toEqual([]);
+    expect(result.planned.map((change) => change.after)).toEqual([
+      { ...morning, start: lecture.end, end: "2026-12-06T00:00:00Z" },
+    ]);
+  });
+
+  it("refuses a block that, once after the other one, would end after the deadline, naming the time it tried", () => {
+    // Sunday 6:00 to 10:00 PM, then 7:00 to 9:00 PM, which moves to 10 PM to midnight, after the 11:59 PM deadline.
+    const result = planChatChanges({
+      ...plan,
+      changes: [
+        move(morning.id, { start: "2026-12-07T02:00:00Z", end: "2026-12-07T06:00:00Z" }, false),
+        move(afternoon.id, { start: "2026-12-07T03:00:00Z", end: "2026-12-07T05:00:00Z" }, false),
+      ],
+    });
+    expect(result.refused).toEqual([
+      {
+        target: "time-block",
+        block: afternoon,
+        proposed: { start: "2026-12-07T06:00:00Z", end: "2026-12-07T08:00:00Z" },
+        conflict: { reason: "after-deadline", deadline: task.deadline?.at },
+      },
+    ]);
+    expect(result.planned.map((change) => change.after?.id)).toEqual([morning.id]);
+  });
+
+  it("never moves a time the user stated: overlapping stated times are refused", () => {
+    const result = planChatChanges({
+      ...plan,
+      changes: [move(morning.id, sixToEight), move(afternoon.id, sixToNine)],
+    });
+    expect(result.planned).toEqual([]);
+    expect(result.refused.map((entry) => entry.target === "time-block" && entry.proposed)).toEqual([
+      sixToEight,
+      sixToNine,
+    ]);
   });
 });
 
