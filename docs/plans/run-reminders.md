@@ -19,15 +19,16 @@ The rules in `src/domain/reminders/` (#31) decide which reminders and check-ins 
 
 - `src/server/reminders/deliver.ts`: `deliverDueReminders(context)` returns the due reminders with a title (the task's, or "Daily check-in"), the time and whether to notify. `actions.ts`: `deliverDueRemindersAction()`, no arguments.
 - `src/components/reminders/reminder-poller.tsx`: client component in the `(app)` layout. It polls every 60 s while the tab is visible, shows notifications, keeps a small "Due" list with Dismiss, and shows the permission line.
+- `src/server/reminders/throttle.ts` (#95): the action skips a check for a user within 30 seconds of the last one, so several tabs or a retry do not replan more than once per interval. It is kept in one server instance's memory, so it limits load and is not a security boundary. The poller checks again after 31 seconds when its first check is skipped. The check still reads all of the user's reminders, not only due ones (`listDue`), because the recent list and the Turn on button need delivered and upcoming reminders too.
 
 ## Waiting for Jingyi
 
-The work split has Jingyi supply the chat function that posts a check-in message. Not built yet, so these wait for her answer:
+The work split has Jingyi supply the chat function that posts a check-in message. Built in `docs/plans/check-in-chat.md`:
 
 - **R7 Check-in message.** A delivered check-in adds one assistant message to today's chat listing today's accepted blocks and inviting an update on progress, difficulties or changes; a retry adds nothing.
 - **R8 Answered.** The user's next message that chat day marks the check-in answered (`answeredAt`).
 
-Until then a check-in shows as a notification and in the Due list, linking to the chat.
+A check-in also shows as a notification and in the Due list, linking to the chat.
 
 ## Tests
 

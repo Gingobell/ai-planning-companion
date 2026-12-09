@@ -1,0 +1,46 @@
+Real run of the security-reviewer instructions on issues #22 and #24 (#41, course security gate 3)
+
+Date: 2026-12-08
+Target: uncommitted changes on branch feat/open-questions (issue #22, open questions stay in view; issue #24,
+Try again after a failure), before its pull request, against origin/feat/chat-editing at 8d8705f (#93)
+How: this session was opened outside the repository, so .claude/agents/ was not loaded as a named sub-agent. A
+read-only general-purpose sub-agent was told to read .claude/agents/security-reviewer.md and follow it exactly,
+on git diff of the worktree (9 tool uses, about 2 minutes). npm audit was not run because package.json and the
+lockfile did not change. The report below is condensed and translated from its output; the verdict and the
+checked areas are unchanged.
+
+== Report ==
+
+Verdict: findings: 1
+
+[low] A04: src/components/chat/question-answers.tsx: Try again after a failed Undo called undoLastEditAction()
+again, which undoes whatever edit is latest when the button is pressed, not the edit this reply made. Because
+the answers now stay mounted across refreshes, the banner could stay on screen while the user edits elsewhere,
+and Try again would then revert the newer edit and mark this reply's change as undone. Own account only.
+Suggested fix: no retry for Undo, or pass the reply's edit id to the server.
+
+Checked, no other findings:
+- A01 account isolation: chat-thread.tsx still reads only through getCurrentUser() and its scoped repositories
+  (messages, open questions, tasks, time blocks, plan edits). chatAnswers is a pure function with no I/O. No user
+  id comes from the request. The server actions and their session checks are unchanged, and the existing
+  cross-user test still covers them.
+- A04 duplicate saves on retry: run() keeps one message id per answer until it succeeds, so Try again reuses it;
+  the composer's Try again reuses its id only for the same text. captureMessage returns the saved result when
+  the reply exists and refuses an answer to a closed question, a block that is no longer the shown proposal, or
+  a decided change list. The new actions.test.ts case confirms one user message after a failed model call and
+  one reply after the retry.
+- Data exposure: the client gets the same kinds of fields as before (question id, topic, task title, proposal
+  or options; block id, start, title, time). The new group shows only the user's own open questions, at most 3.
+- A03: no dangerouslySetInnerHTML; values render as React text; server input checks are unchanged.
+- A02, A09: no secrets, logging, local paths or real personal data. A05, A06, A08, A10: no changes to config,
+  dependencies, migrations, workflows or URL fetching.
+
+Not checked: two requests in flight with the same id at once (earlier behavior). Noted outside the diff: the
+model still sees every open question while the thread shows at most 3 earlier ones, so a typed answer could be
+matched to a question not on screen (earlier behavior, a possible later issue).
+
+== Fix ==
+
+Fixed before commit: a failed Undo no longer offers Try again; the Undo button stays. While making the fix,
+ESLint's react-hooks/refs rule flagged the message id ref used by handlers built during render, so the id Map
+moved from useRef to useState (same behavior). After the fix: 624 tests, typecheck, lint, format and build pass.

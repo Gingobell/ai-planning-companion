@@ -11,6 +11,39 @@ const localDateTime = z.object({
 
 const hhmm = z.string().regex(/^\d{2}:\d{2}$/);
 
+// A local date and time that must both be given, for a block's new start or end.
+const exactLocalDateTime = z.object({ localDate: localDateTime.shape.localDate, localTime: hhmm });
+
+// One change to the saved plan the message asks for (#17). Blocks and tasks are named by their number in the
+// lists the prompt gives; the application checks every change with the same rules as a direct edit.
+const planChange = z.object({
+  action: z
+    .enum(["move-block", "remove-block", "edit-task"])
+    .describe("move-block: new time for a scheduled block; remove-block: drop it; edit-task: change a task's details"),
+  blockIndex: z
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .describe("move-block and remove-block: number of the block in the scheduled time blocks"),
+  taskIndex: z.number().int().min(0).optional().describe("edit-task: number of the task in the open tasks"),
+  start: exactLocalDateTime.optional().describe("move-block: new local start"),
+  end: exactLocalDateTime
+    .optional()
+    .describe("move-block: new local end; keep the block's length unless the user says"),
+  title: z.string().min(1).max(200).optional().describe("edit-task: new title, only when the user renames it"),
+  deadline: localDateTime.optional().describe("edit-task: new due date the user named"),
+  removeDeadline: z.boolean().optional().describe("edit-task: true only when the user says the task has no deadline"),
+  estimateMinutes: z.number().int().min(1).optional().describe("edit-task: how long the user now says it takes"),
+  priority: z.enum(["low", "medium", "high"]).optional().describe("edit-task: new priority the user named"),
+  statedByUser: z
+    .boolean()
+    .describe(
+      "true only when the user named this exact change, such as the new time; false when you chose the value, " +
+        "for example 'move it to sometime tomorrow' and you picked the time",
+    ),
+});
+
 // A preference as the model proposes it: what it says, the kind of work it covers and an optional time of day.
 const preferenceProposal = z.object({
   description: z
@@ -87,6 +120,7 @@ export const captureExtractionSchema = z.object({
             "declines",
             "temporary",
             "recurring",
+            "explained",
           ])
           .describe(
             "Deadline questions: gave-date when the user named a date; no-deadline when there is no fixed date or " +
@@ -94,7 +128,8 @@ export const captureExtractionSchema = z.object({
               "not-sure when they do not know. Working-hours questions: gave-hours when the user said when they " +
               "work; not-sure when they do not know. agrees or declines: the user accepts or rejects the " +
               "suggested target date or estimate. Condition questions: temporary when it is only for now; " +
-              "recurring when it keeps happening and the user wants plans changed from now on",
+              "recurring when it keeps happening and the user wants plans changed from now on. Difficulty questions: " +
+              "explained when the user says what makes the task hard",
           ),
         date: localDateTime.optional().describe("gave-date only: the date the user named"),
         dateKind: z
@@ -136,6 +171,27 @@ export const captureExtractionSchema = z.object({
           )
           .optional()
           .describe("Required for gave-hours: every window of hours the user said they usually work"),
+        smallerStep: z
+          .object({
+            title: z.string().min(1).describe("One concrete smaller first action, short, in the user's language"),
+            minutes: z
+              .number()
+              .int()
+              .min(1)
+              .optional()
+              .describe("Your realistic estimate of how long it takes, in minutes"),
+          })
+          .optional()
+          .describe("explained only: a smaller first action you suggest for the task, given the difficulty"),
+        blocker: z
+          .object({
+            note: z.string().min(1).max(MAX_TEXT_LENGTH).describe("What blocks the task, in a short phrase"),
+          })
+          .optional()
+          .describe(
+            "explained only, and only when the user says something outside their control blocks the task, such as " +
+              "waiting on another person; never for feeling stuck, unsure or tired",
+          ),
       }),
     )
     .optional()
@@ -166,6 +222,14 @@ export const captureExtractionSchema = z.object({
     )
     .optional()
     .describe("Concrete next steps you propose for a goal, for the user to review; empty if none"),
+  stuck: z
+    .array(
+      z.object({
+        taskIndex: z.number().int().min(0).describe("Number of the open task the user is stuck on, from the list"),
+      }),
+    )
+    .optional()
+    .describe("Listed open tasks the user says they are stuck on or cannot start; empty if none"),
   preferences: z
     .array(preferenceProposal)
     .optional()
@@ -188,6 +252,10 @@ export const captureExtractionSchema = z.object({
       "Conditions the user describes that could change plans, such as 'I slept badly', when they did not say " +
         "whether it is only now or keeps happening",
     ),
+  planChanges: z
+    .array(planChange)
+    .optional()
+    .describe("Only changes to scheduled blocks or open tasks listed in the prompt that the message asks for"),
 });
 
 export type CaptureExtractionOutput = z.infer<typeof captureExtractionSchema>;
@@ -207,7 +275,9 @@ export function captureSystemPrompt(): string {
     "or tasks answers no question, even while questions are open; never treat silence about a question as an",
     "answer. A date, duration or working hours the message gives for a goal or task in items belong to that item",
     "only, never also to an open question about another task, even when the titles are similar. An answer is",
-    "not a new task. When the user has no fixed date, suggest a realistic target date;",
+    "not a new task. An update on work the user already planned, such as progress, something that is hard or a",
+    "reply to a check-in, is not a new goal or task either: leave it out of items.",
+    "When the user has no fixed date, suggest a realistic target date;",
     "when the user does not know how long a task takes, suggest a realistic estimate in minutes.",
     "Add a preference only when the user plainly states how they like to work from now on. When the user describes",
     "a condition such as poor sleep or low energy without saying whether it keeps happening, add it to conditions",
@@ -215,15 +285,26 @@ export function captureSystemPrompt(): string {
     "Answer a condition question only when the user says whether it is only for now or keeps happening.",
     "If the prompt lists confirmed preferences, set preferenceIndex on a task only when that preference clearly",
     "covers the task's kind of work.",
+    "If the prompt lists scheduled time blocks or open tasks and the message asks to move, remove or change one of",
+    "them, add a planChange naming it by its number; a change to an existing task is never a new item. Resolve days",
+    "and times against the current local date. Set statedByUser to true only when the user named the exact change.",
+    "A move-block always has start and end: when the user names no exact time, such as 'to the evening', choose one",
+    "that fits what they asked and set statedByUser to false.",
+    "Never change anything the message does not ask about.",
     "When the message adds a goal and names no tasks for it, or the user asks to break down one of the listed active",
     "goals, propose 2 to 5 concrete next steps for that goal in steps, each with your realistic estimate in minutes.",
     "Steps are suggestions the user reviews: never put them in items and never give them a deadline.",
+    "When the user says they are stuck on, or cannot start, one of the listed open tasks, add it to stuck and add no",
+    "steps or other suggestions for it in this message: the assistant first asks what makes it hard.",
+    "Answer a difficulty question with explained when the message says what makes the task hard. Then set",
+    "smallerStep to one concrete smaller first action you suggest, and set blocker only when the user says something",
+    "outside their control blocks the task, such as waiting on another person.",
   ].join(" ");
 }
 
 // An open question as the model sees it: its topic, the task's title and any suggestion awaiting agreement.
 export interface OpenQuestionPrompt {
-  topic: "deadline" | "effort" | "availability" | "condition";
+  topic: "deadline" | "effort" | "availability" | "condition" | "difficulty";
   taskTitle: string;
   // Condition questions only: the condition and the preference proposed if it keeps happening.
   condition?: string;
@@ -248,6 +329,8 @@ function questionLine(question: OpenQuestionPrompt): string {
       return `When does the user usually work (asked to schedule "${question.taskTitle}")?`;
     case "condition":
       return `Is "${question.condition}" only for today, or does it keep happening? If it keeps happening: ${question.proposal}.`;
+    case "difficulty":
+      return `What makes "${question.taskTitle}" hard (the user said they are stuck on it)?`;
   }
 }
 
@@ -259,10 +342,14 @@ export function capturePrompt(
   preferences: string[] = [],
   // Titles of the user's active goals, which steps may be proposed for (#18).
   goals: string[] = [],
+  plan: { blocks: string[]; tasks: string[] } = { blocks: [], tasks: [] },
 ): string {
   const numbered = (lines: string[]) => lines.map((line, index) => `${index}. ${line}`).join("\n");
-  const questions = openQuestions.length === 0 ? "" : `\nOpen questions:\n${numbered(openQuestions.map(questionLine))}`;
-  const confirmed = preferences.length === 0 ? "" : `\nConfirmed preferences:\n${numbered(preferences)}`;
-  const active = goals.length === 0 ? "" : `\nActive goals:\n${numbered(goals)}`;
-  return `Current local date and time: ${localNow} (${timeZone}).${questions}${confirmed}${active}\nMessage: ${text}`;
+  const section = (title: string, lines: string[]) => (lines.length === 0 ? "" : `\n${title}:\n${numbered(lines)}`);
+  const questions = section("Open questions", openQuestions.map(questionLine));
+  const confirmed = section("Confirmed preferences", preferences);
+  const active = section("Active goals", goals);
+  const blocks = section("Scheduled time blocks", plan.blocks);
+  const tasks = section("Open tasks", plan.tasks);
+  return `Current local date and time: ${localNow} (${timeZone}).${questions}${confirmed}${active}${blocks}${tasks}\nMessage: ${text}`;
 }

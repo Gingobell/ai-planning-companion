@@ -105,7 +105,8 @@ function outcomeOf(
     case "gave-date": {
       // Same guard as capture: a date the model read into a vague answer is not a deadline.
       if (answer.statedByUser !== true) return { followUp: question };
-      const at = answer.date === undefined ? undefined : localDeadlineToInstant(answer.date, context.timeZone);
+      const at =
+        answer.date === undefined ? undefined : localDeadlineToInstant(answer.date, context.timeZone, context.now);
       if (at === undefined) return {};
       return withDeadline({ at, source: answer.dateKind === "target" ? "agreed" : "external" });
     }
@@ -122,7 +123,7 @@ function outcomeOf(
     }
     case "no-deadline": {
       const suggested = answer.suggestedTarget;
-      const at = suggested === undefined ? undefined : localDeadlineToInstant(suggested, context.timeZone);
+      const at = suggested === undefined ? undefined : localDeadlineToInstant(suggested, context.timeZone, context.now);
       if (at === undefined || !isAfter(at, context.now)) return { followUp: question };
       const proposed = { ...question, proposedDeadline: at };
       return { question: proposed, followUp: proposed };

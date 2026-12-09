@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { ExtractedItem } from "@/domain/capture/plan-capture";
-import type { Preference } from "@/domain/records";
+import type { Preference, Task, TimeBlock } from "@/domain/records";
 import type { DeadlineAnswer } from "@/domain/clarification/deadline-questions";
 import { editTask } from "@/domain/editing/edit-task";
 import { createPostgresRepositories } from "@/data/postgres/repositories";
@@ -11,8 +11,11 @@ import { scopeToUser, type ScopedRepositories } from "@/data/scoped-repositories
 import { createFakeLanguageModel } from "@/llm/fake-language-model";
 import type { GenerateJsonResult } from "@/llm/language-model";
 import { captureMessage, templateReply, type CaptureMessageInput } from "@/server/chat/capture-message";
+import { captureSystemPrompt } from "@/server/chat/capture-schema";
 import type { ReplyFacts } from "@/server/chat/reply-schema";
 import { replySystemPrompt } from "@/server/chat/reply-schema";
+import { undoLastEdit } from "@/server/editing/apply";
+import { loadSchedule } from "@/server/schedule/load";
 
 type CaptureChoice = NonNullable<CaptureMessageInput["choice"]>;
 type BlockChoice = NonNullable<CaptureMessageInput["blockChoice"]>;
@@ -920,6 +923,25 @@ describe("captureMessage: learning preferences in chat (#20)", () => {
     expect((await repos.preferences.list()).map((p) => p.id)).toEqual(["msg-1:preference:0"]);
   });
 
+  it("L2: a stated preference with a new window corrects the saved one, and the reply names only the new one", async () => {
+    await send("msg-1", "I do interview practice best in the evening.", [
+      learned({ preferences: [evening] }),
+      NO_PHRASING,
+    ]).result;
+    const later = { ...evening, preferredWindow: { start: "19:00", end: "22:00" } };
+    const second = send("msg-2", "Actually, interview practice works best from 19:00 to 22:00.", [
+      learned({ preferences: [later] }),
+      NO_PHRASING,
+    ]);
+    await second.result;
+
+    expect((await repos.preferences.list()).map((p) => [p.id, p.status, p.preferredWindow?.start])).toEqual([
+      ["msg-1:preference:0", "corrected", "18:00"],
+      ["msg-2:preference:0", "confirmed", "19:00"],
+    ]);
+    expect(replyFacts(second.requests).preferencesSaved).toEqual(["Interview practice in the evening, 19:00 to 22:00"]);
+  });
+
   it("L2: a stated preference with an impossible time is not saved, and the rest of the message is", async () => {
     const { run } = capture(
       "Interview practice until midnight, and write the blog post.",
@@ -1300,6 +1322,286 @@ describe("captureMessage: confirmed preferences guide later plans (#21)", () => 
   });
 });
 
+describe("captureMessage: editing the plan through conversation (#17)", () => {
+  const labTask: Task = {
+    id: "lab",
+    userId: ALICE,
+    version: 0,
+    title: "Lab 5 for CS6983",
+    category: "School",
+    deadline: { at: "2026-11-27T07:59:00Z", source: "external" },
+    priority: "medium",
+    status: "not-started",
+    remindersEnabled: true,
+    acceptance: "accepted",
+  };
+  // Wednesday, November 25: 9:00 to 11:00 AM and 1:00 to 3:00 PM in Los Angeles.
+  const morning: TimeBlock = {
+    id: "lab:block-1",
+    userId: ALICE,
+    version: 0,
+    taskId: "lab",
+    start: "2026-11-25T17:00:00Z",
+    end: "2026-11-25T19:00:00Z",
+    status: "accepted",
+  };
+  const afternoon: TimeBlock = {
+    ...morning,
+    id: "lab:block-2",
+    start: "2026-11-25T21:00:00Z",
+    end: "2026-11-25T23:00:00Z",
+  };
+  // Wednesday 6:00 to 8:00 PM in Los Angeles.
+  const EVENING = { start: "2026-11-26T02:00:00Z", end: "2026-11-26T04:00:00Z" };
+
+  const local = (localDate: string, localTime: string) => ({ localDate, localTime });
+  const moveMorningToEvening = (statedByUser = true) => ({
+    action: "move-block",
+    blockIndex: 0,
+    start: local("2026-11-25", "18:00"),
+    end: local("2026-11-25", "20:00"),
+    statedByUser,
+  });
+  const removeAfternoon = { action: "remove-block", blockIndex: 1, statedByUser: true };
+  const changes = (...planChanges: object[]): GenerateJsonResult => ({ kind: "ok", value: { items: [], planChanges } });
+
+  type ChangeChoice = NonNullable<CaptureMessageInput["changeChoice"]>;
+  function sendChange(messageId: string, text: string, results: GenerateJsonResult[], changeChoice?: ChangeChoice) {
+    const fake = createFakeLanguageModel(...results);
+    const result = captureMessage({
+      repos,
+      model: fake.model,
+      userId: ALICE,
+      messageId,
+      text,
+      now: NOW,
+      timeZone: TZ,
+      ...(changeChoice === undefined ? {} : { changeChoice }),
+    });
+    return { result, requests: fake.requests };
+  }
+
+  const replyOf = (result: Awaited<ReturnType<typeof captureMessage>>) =>
+    result.kind === "captured" ? result.reply : "";
+  // A function, since repos is set in beforeAll.
+  const editContext = () => ({ repos, userId: ALICE, now: NOW, newId: () => "undo-check" });
+
+  beforeEach(async () => {
+    await repos.tasks.save(labTask);
+    await repos.timeBlocks.save(morning);
+    await repos.timeBlocks.save(afternoon);
+  });
+
+  it("lists the user's upcoming blocks and open tasks for the model, by number", async () => {
+    const { result, requests } = sendChange("msg-1", "Move the morning lab session to 6 pm.", [changes(), NO_PHRASING]);
+    await result;
+    expect(requests[0]?.prompt).toContain('0. "Lab 5 for CS6983", 2026-11-25 (Wed) 09:00 to 11:00');
+    expect(requests[0]?.prompt).toContain('1. "Lab 5 for CS6983", 2026-11-25 (Wed) 13:00 to 15:00');
+    expect(requests[0]?.prompt).toContain('0. "Lab 5 for CS6983", due 2026-11-26 23:59');
+  });
+
+  it("C1: applies one stated change at once, says what changed, and can be undone", async () => {
+    const { result } = sendChange("msg-1", "Move the morning lab session to 6 pm.", [
+      changes(moveMorningToEvening()),
+      NO_PHRASING,
+    ]);
+    const reply = replyOf(await result);
+
+    expect(await repos.timeBlocks.get(morning.id)).toMatchObject(EVENING);
+    expect(await repos.planEdits.get("msg-1:edit")).toMatchObject({ status: "applied" });
+    expect(reply).toContain('Moved "Lab 5 for CS6983" from Wed, Nov 25, 9:00');
+    expect(reply).toContain("6:00");
+    expect(reply).not.toContain("I did not find a goal or task");
+
+    expect(await undoLastEdit(editContext())).toMatchObject({ status: "saved" });
+    expect(await repos.timeBlocks.get(morning.id)).toMatchObject({ start: morning.start, end: morning.end });
+  });
+
+  it("C1: applies one stated task edit at once", async () => {
+    const { result } = sendChange("msg-1", "Lab 5 is now due Friday night.", [
+      changes({ action: "edit-task", taskIndex: 0, deadline: local("2026-11-27", "23:59"), statedByUser: true }),
+      NO_PHRASING,
+    ]);
+    const reply = replyOf(await result);
+    expect(await repos.tasks.get(labTask.id)).toMatchObject({ deadline: { at: "2026-11-28T07:59:00Z" } });
+    expect(reply).toContain('"Lab 5 for CS6983"');
+    expect(await repos.planEdits.get("msg-1:edit")).toMatchObject({ status: "applied" });
+  });
+
+  it("C2: lists changes to several blocks and saves them only after the user confirms", async () => {
+    const proposed = sendChange("msg-1", "Move the morning session to 6 pm and drop the afternoon one.", [
+      changes(moveMorningToEvening(), removeAfternoon),
+      NO_PHRASING,
+    ]);
+    const listed = replyOf(await proposed.result);
+    expect(listed).toContain("once you confirm");
+    // Not made yet, so not worded as done (preview check of #93).
+    expect(listed).toContain('Move "Lab 5 for CS6983" from Wed, Nov 25, 9:00');
+    expect(listed).not.toContain("Moved");
+    expect(await repos.timeBlocks.get(morning.id)).toMatchObject({ start: morning.start });
+    expect(await repos.timeBlocks.get(afternoon.id)).toBeDefined();
+    expect(await repos.planEdits.get("msg-1:proposal")).toMatchObject({ status: "proposed" });
+
+    const confirmed = sendChange("msg-2", "Apply changes", [NO_PHRASING], {
+      proposalId: "msg-1:proposal",
+      reply: "confirm",
+    });
+    expect(replyOf(await confirmed.result)).toContain('Moved "Lab 5 for CS6983"');
+    expect(confirmed.requests).toHaveLength(1);
+    expect(await repos.timeBlocks.get(morning.id)).toMatchObject(EVENING);
+    expect(await repos.timeBlocks.get(afternoon.id)).toBeUndefined();
+    expect(await repos.planEdits.get("msg-2:edit")).toMatchObject({ status: "applied" });
+    expect(await repos.planEdits.get("msg-1:proposal")).toBeUndefined();
+
+    const again = sendChange("msg-3", "Apply changes", [NO_PHRASING], {
+      proposalId: "msg-1:proposal",
+      reply: "confirm",
+    });
+    expect(await again.result).toEqual({ kind: "question-closed" });
+  });
+
+  it("C2: a change whose new time the assistant chose waits for confirmation", async () => {
+    const { result } = sendChange("msg-1", "Move the morning session to sometime this evening.", [
+      changes(moveMorningToEvening(false)),
+      NO_PHRASING,
+    ]);
+    await result;
+    expect(await repos.timeBlocks.get(morning.id)).toMatchObject({ start: morning.start });
+    expect(await repos.planEdits.get("msg-1:proposal")).toMatchObject({ status: "proposed" });
+  });
+
+  it("C2: Keep as is drops the list and changes nothing", async () => {
+    await sendChange("msg-1", "Move both sessions.", [changes(moveMorningToEvening(), removeAfternoon), NO_PHRASING])
+      .result;
+    const declined = sendChange("msg-2", "Keep as is", [NO_PHRASING], {
+      proposalId: "msg-1:proposal",
+      reply: "decline",
+    });
+    expect(replyOf(await declined.result)).toContain("kept your plan as it is");
+    expect(await repos.planEdits.list()).toEqual([]);
+    expect(await repos.timeBlocks.get(morning.id)).toMatchObject({ start: morning.start });
+    expect(await repos.timeBlocks.get(afternoon.id)).toBeDefined();
+  });
+
+  // Preview review of #93: after Keep as is, the same request must be able to make a new list.
+  it("C2: after Keep as is, asking again lists the changes again", async () => {
+    const both = "Move both of my blocks to the evening.";
+    const moveAfternoon = {
+      action: "move-block",
+      blockIndex: 1,
+      start: local("2026-11-25", "20:00"),
+      end: local("2026-11-25", "22:00"),
+      statedByUser: false,
+    };
+    const moves = () => changes(moveMorningToEvening(false), moveAfternoon);
+    await sendChange("msg-1", both, [moves(), NO_PHRASING]).result;
+    await sendChange("msg-2", "Keep as is", [NO_PHRASING], { proposalId: "msg-1:proposal", reply: "decline" }).result;
+
+    const again = replyOf(await sendChange("msg-3", both, [moves(), NO_PHRASING]).result);
+    expect(again).toContain("once you confirm");
+    expect(await repos.planEdits.get("msg-3:proposal")).toMatchObject({ status: "proposed" });
+  });
+
+  it("C2: a move the model gave no new time for says the change was not understood, and saves nothing", async () => {
+    const { result } = sendChange("msg-1", "Move both of my blocks to the evening.", [
+      changes({ action: "move-block", blockIndex: 0, statedByUser: false }),
+      NO_PHRASING,
+    ]);
+    const reply = replyOf(await result);
+    expect(reply).toContain("I could not tell which change to your plan you meant");
+    expect(reply).not.toContain("I did not find a goal or task");
+    expect(await repos.planEdits.list()).toEqual([]);
+    expect(await repos.timeBlocks.get(morning.id)).toMatchObject({ start: morning.start });
+  });
+
+  it("C2: tells the model every move needs a new start and end, chosen by it when the user named none", () => {
+    expect(captureSystemPrompt()).toContain("A move-block always has start and end");
+  });
+
+  it("says Undo lasts only until the next change, in the template and the reply model's instructions", async () => {
+    const { result } = sendChange("msg-1", "Move the morning lab session to 6 pm.", [
+      changes(moveMorningToEvening()),
+      NO_PHRASING,
+    ]);
+    expect(replyOf(await result)).toContain("You can undo this until your next change.");
+    expect(replySystemPrompt()).toContain("You can undo this until your next change.");
+  });
+
+  // Sihui's review of #93: the reply said only the Undo sentence when nothing changed, began a refusal with
+  // "That item" and called a removal "was done".
+  it("tells the reply model to say the Undo sentence only after a change, and to name each refused item", () => {
+    const prompt = replySystemPrompt();
+    expect(prompt).toContain("Only when planChanged has entries");
+    expect(prompt).toContain("name its item");
+    expect(prompt).not.toContain("Say each planChanged entry was done");
+  });
+
+  it("explains a change with a conflict and saves nothing", async () => {
+    const { result } = sendChange("msg-1", "Move the morning session to 1 pm.", [
+      changes({ ...moveMorningToEvening(), start: local("2026-11-25", "13:00"), end: local("2026-11-25", "15:00") }),
+      NO_PHRASING,
+    ]);
+    const reply = replyOf(await result);
+    // The refusal names the time the user asked for, not the block's old time (Sihui's review of #93).
+    expect(reply).toContain('I did not change "Lab 5 for CS6983" to Wed, Nov 25, 1:00 PM to 3:00 PM.');
+    expect(reply).toContain('That time overlaps "Lab 5 for CS6983"');
+    expect(await repos.timeBlocks.get(morning.id)).toMatchObject({ start: morning.start });
+    expect(await repos.planEdits.list()).toEqual([]);
+  });
+
+  it("C3: a change made in chat is what the today and week views read", async () => {
+    await sendChange("msg-1", "Move the morning lab session to 6 pm.", [changes(moveMorningToEvening()), NO_PHRASING])
+      .result;
+    const wednesday = { start: "2026-11-25T08:00:00Z", end: "2026-11-26T08:00:00Z" };
+    const items = await loadSchedule(repos, wednesday);
+    expect(items.find((item) => item.id === morning.id)).toMatchObject(EVENING);
+  });
+
+  describe("a retry after the change was saved but the reply was not (security review of #17)", () => {
+    // Bob owning the reply's id makes the first reply save fail after the plan change was saved.
+    async function failFirstReply(messageId: string, text: string, first: GenerateJsonResult) {
+      await bobRepos.messages.save({
+        id: `${messageId}:reply`,
+        userId: BOB,
+        version: 0,
+        chatDate: "2026-11-24",
+        role: "assistant",
+        text: "Bob's reply",
+        createdAt: NOW,
+      });
+      expect(await sendChange(messageId, text, [first, NO_PHRASING]).result).toEqual({ kind: "save-failed" });
+      await bobRepos.messages.remove(`${messageId}:reply`);
+    }
+
+    it("describes the change already saved, not a new reading of the message", async () => {
+      const text = "Move the morning lab session to 6 pm.";
+      await failFirstReply("msg-1", text, changes(moveMorningToEvening()));
+      // The model reads the retry differently: the moved block is now second in the list, and an hour later.
+      const later = { ...moveMorningToEvening(), blockIndex: 1, start: local("2026-11-25", "19:00") };
+      const retry = sendChange("msg-1", text, [changes({ ...later, end: local("2026-11-25", "21:00") }), NO_PHRASING]);
+      const reply = replyOf(await retry.result);
+
+      expect(await repos.timeBlocks.get(morning.id)).toMatchObject(EVENING);
+      expect(await repos.planEdits.get("msg-1:edit")).toMatchObject({ status: "applied" });
+      expect(reply).toContain('Moved "Lab 5 for CS6983" from Wed, Nov 25, 9:00');
+      expect(reply).not.toContain("I did not change");
+    });
+
+    it("describes the list already saved and applies nothing from the retry", async () => {
+      const text = "Move the morning session to 6 pm and drop the afternoon one.";
+      await failFirstReply("msg-1", text, changes(moveMorningToEvening(), removeAfternoon));
+      const retry = sendChange("msg-1", text, [changes(removeAfternoon), NO_PHRASING]);
+      const reply = replyOf(await retry.result);
+
+      expect(await repos.timeBlocks.get(afternoon.id)).toBeDefined();
+      expect(await repos.timeBlocks.get(morning.id)).toMatchObject({ start: morning.start });
+      expect(await repos.planEdits.get("msg-1:edit")).toBeUndefined();
+      expect(reply).toContain("once you confirm");
+      expect(reply).toContain('Move "Lab 5 for CS6983"');
+    });
+  });
+});
+
 describe("captureMessage: steps for a goal (#18)", () => {
   const internship: ExtractedItem = { kind: "goal", title: "Land a summer internship", category: "Career" };
   const GOAL_ID = "msg-1:goal:0";
@@ -1448,5 +1750,248 @@ describe("templateReply: proposed steps (#18)", () => {
     expect(replySystemPrompt()).toContain(
       "You can accept, edit or reject each step on the Goals page; nothing is planned until you accept one.",
     );
+  });
+});
+
+describe("captureMessage: answering a check-in (#23 R8)", () => {
+  it("marks the day's delivered check-in answered when the user sends a message, even if the reply fails", async () => {
+    await repos.reminders.save({
+      id: "check-in-nine",
+      userId: ALICE,
+      version: 0,
+      kind: "check-in",
+      scheduledFor: "2026-11-24T17:00:00Z",
+      status: "delivered",
+      deliveryKey: "check-in:2026-11-24T09:00",
+    });
+
+    const { run } = capture("The lab went fine, the essay is harder.", { kind: "unavailable" });
+    expect(await run()).toEqual({ kind: "model-unavailable" });
+
+    expect(await repos.reminders.get("check-in-nine")).toMatchObject({ answeredAt: NOW });
+  });
+
+  // Preview check of #99: a progress reply to the check-in was saved as a new task.
+  it("thanks the user for an update that answers the check-in, instead of saying nothing was found", async () => {
+    await repos.reminders.save({
+      id: "check-in-nine",
+      userId: ALICE,
+      version: 0,
+      kind: "check-in",
+      scheduledFor: "2026-11-24T17:00:00Z",
+      status: "delivered",
+      deliveryKey: "check-in:2026-11-24T09:00",
+    });
+
+    const { run, requests } = capture("The intro is done, the examples are taking longer.", extracted(), NO_PHRASING);
+    const result = await run();
+
+    const reply = result.kind === "captured" ? result.reply : "";
+    expect(reply).toContain("Thanks for the update.");
+    expect(reply).not.toContain("I did not find a goal or task");
+    expect(JSON.parse(requests[1]?.prompt ?? "{}")).toMatchObject({ checkInAnswered: true });
+  });
+
+  it("tells the extraction model that an update on existing work is not a new task", () => {
+    expect(captureSystemPrompt()).toContain("An update on work the user already planned");
+    expect(replySystemPrompt()).toContain("checkInAnswered");
+  });
+});
+
+describe("captureMessage: help when the user feels stuck (#19)", () => {
+  const RESUME: Task = {
+    id: "task-resume",
+    userId: ALICE,
+    version: 0,
+    title: "Update my resume",
+    category: "Career",
+    goalId: "goal-intern",
+    priority: "high",
+    status: "in-progress",
+    remindersEnabled: false,
+    acceptance: "accepted",
+  };
+  const QUESTION = "msg-1:difficulty:0";
+  const STEP = `${QUESTION}:step`;
+  const ASKED = 'What makes "Update my resume" hard right now?';
+  const stuckOn = (taskIndex: number): GenerateJsonResult => ({
+    kind: "ok",
+    value: { items: [], stuck: [{ taskIndex }] },
+  });
+  const explained = (extra: Record<string, unknown> = {}): GenerateJsonResult => ({
+    kind: "ok",
+    value: { items: [], answers: [{ questionIndex: 0, reply: "explained", statedByUser: true, ...extra }] },
+  });
+  const replyFacts = (requests: { system: string; prompt: string }[]): ReplyFacts =>
+    JSON.parse(requests.filter((request) => request.system === replySystemPrompt()).at(-1)?.prompt ?? "{}");
+  const replyOf = (result: Awaited<ReturnType<typeof captureMessage>>) =>
+    result.kind === "captured" ? result.reply : "";
+
+  beforeEach(async () => {
+    await repos.goals.save({
+      id: "goal-intern",
+      userId: ALICE,
+      version: 0,
+      title: "Land a summer internship",
+      category: "Career",
+      horizon: "long",
+      status: "active",
+    });
+    await repos.tasks.save(RESUME);
+    await repos.tasks.save({ ...RESUME, id: "task-done", title: "Old lab", goalId: undefined, status: "completed" });
+    await repos.tasks.save({ ...RESUME, id: "task-idea", title: "Maybe learn Go", acceptance: "proposed" });
+  });
+
+  const askFirst = () => send("msg-1", "I'm stuck on my resume.", [stuckOn(0), NO_PHRASING]).result;
+
+  it("H1, H4: a stuck message saves one difficulty question before the reply, suggests nothing, changes no status", async () => {
+    const { result, requests } = send("msg-1", "I'm stuck on my resume.", [stuckOn(0), NO_PHRASING]);
+    const outcome = await result;
+
+    expect(requests[0]?.prompt).toContain('Open tasks:\n0. "Update my resume", no deadline');
+    expect(requests[0]?.prompt).not.toContain("Old lab");
+    expect(requests[0]?.prompt).not.toContain("Maybe learn Go");
+    expect(await repos.openQuestions.list()).toEqual([
+      expect.objectContaining({
+        id: QUESTION,
+        topic: "difficulty",
+        taskId: RESUME.id,
+        status: "open",
+        askedIn: "msg-1:reply",
+        question: ASKED,
+      }),
+    ]);
+    expect(replyFacts(requests).questions).toEqual([{ topic: "difficulty", task: "Update my resume" }]);
+    expect(replyOf(outcome)).toBe(ASKED);
+    expect((await repos.tasks.get(RESUME.id))?.status).toBe("in-progress");
+    expect(await repos.tasks.list()).toHaveLength(3);
+  });
+
+  it("H1: a task with an open difficulty question is not asked about again, and a retry saves nothing twice", async () => {
+    await askFirst();
+    await send("msg-1", "I'm stuck on my resume.", [stuckOn(0), NO_PHRASING]).result;
+    await send("msg-2", "Still stuck on the resume.", [stuckOn(0), NO_PHRASING]).result;
+    expect((await repos.openQuestions.list()).map((question) => question.id)).toEqual([QUESTION]);
+  });
+
+  it("H2: an explained difficulty proposes a smaller step under the task, with only the assistant's estimate", async () => {
+    await askFirst();
+    const { result, requests } = send("msg-2", "I don't know where to start.", [
+      explained({ smallerStep: { title: "Write one bullet for the last job", minutes: 20 } }),
+      NO_PHRASING,
+    ]);
+    const outcome = await result;
+
+    expect(requests[0]?.prompt).toContain(`0. What makes "Update my resume" hard`);
+    expect(await repos.tasks.get(STEP)).toMatchObject({
+      title: "Write one bullet for the last job",
+      parentTaskId: RESUME.id,
+      goalId: "goal-intern",
+      category: "Career",
+      acceptance: "proposed",
+      estimatedMinutes: 20,
+      estimateSource: "assistant",
+    });
+    expect(await repos.tasks.get(STEP)).not.toHaveProperty("deadline");
+    expect((await repos.openQuestions.get(QUESTION))?.status).toBe("answered");
+    expect((await repos.openQuestions.list()).filter((question) => question.taskId === STEP)).toEqual([]);
+    expect(await repos.timeBlocks.list()).toEqual([]);
+    expect(outcome).toMatchObject({ kind: "captured", tasks: [], steps: [] });
+    expect(replyFacts(requests).difficultyAnswers).toEqual([
+      { task: "Update my resume", smallerStep: { title: "Write one bullet for the last job", estimate: "20 minutes" } },
+    ]);
+    expect(replyOf(outcome)).toContain('"Write one bullet for the last job" (my estimate: 20 minutes)');
+    expect(replyOf(outcome)).toContain("Goals page");
+    expect((await repos.tasks.get(RESUME.id))?.status).toBe("in-progress");
+  });
+
+  it("H2: the stuck message's saved result does not count the later smaller step as one of its tasks", async () => {
+    await askFirst();
+    await send("msg-2", "I don't know where to start.", [
+      explained({ smallerStep: { title: "Write one bullet" } }),
+      NO_PHRASING,
+    ]).result;
+    expect(await send("msg-1", "I'm stuck on my resume.", []).result).toMatchObject({ tasks: [], steps: [] });
+  });
+
+  it("H3: only a reported blocker marks the task blocked, through the progress rules, with a blocker report", async () => {
+    await askFirst();
+    const { result, requests } = send("msg-2", "I'm waiting on my advisor's feedback.", [
+      explained({ blocker: { note: "Waiting on the advisor's feedback" } }),
+      NO_PHRASING,
+    ]);
+    const outcome = await result;
+
+    expect(await repos.tasks.get(RESUME.id)).toMatchObject({ status: "blocked", version: 2 });
+    expect(await repos.progressReports.list()).toEqual([
+      expect.objectContaining({
+        id: `${QUESTION}:report`,
+        taskId: RESUME.id,
+        kind: "blocker",
+        note: "Waiting on the advisor's feedback",
+        reportedAt: NOW,
+      }),
+    ]);
+    expect(replyFacts(requests).difficultyAnswers).toEqual([{ task: "Update my resume", blocked: true }]);
+    expect(replyOf(outcome)).toContain('marked "Update my resume" as blocked');
+  });
+
+  it("H3: an explanation without a blocker changes no status and saves no report", async () => {
+    await askFirst();
+    await send("msg-2", "It just feels like a lot.", [explained(), NO_PHRASING]).result;
+    expect((await repos.tasks.get(RESUME.id))?.status).toBe("in-progress");
+    expect(await repos.progressReports.list()).toEqual([]);
+    expect((await repos.openQuestions.get(QUESTION))?.status).toBe("answered");
+  });
+});
+
+describe("templateReply and prompts: help when the user feels stuck (#19)", () => {
+  const facts: ReplyFacts = {
+    userMessage: "I'm stuck",
+    saved: { goals: [], tasks: [] },
+    deadlinesSet: [],
+    estimatesSet: [],
+    blocksProposed: [],
+    blocksBooked: [],
+    blocksNotBooked: [],
+    noFit: [],
+    questions: [],
+  };
+
+  it("H5: the difficulty question asks only what makes the task hard", () => {
+    const { reply, questions } = templateReply({
+      ...facts,
+      questions: [{ topic: "difficulty", task: "Write the essay" }],
+    });
+    expect(questions).toEqual(['What makes "Write the essay" hard right now?']);
+    expect(reply).toBe('What makes "Write the essay" hard right now?');
+  });
+
+  it("H5: a smaller step is a suggestion with the assistant's estimate, and a blocked task says where to change it", () => {
+    const { reply } = templateReply({
+      ...facts,
+      difficultyAnswers: [
+        { task: "Write the essay", smallerStep: { title: "Outline one paragraph", estimate: "15 minutes" } },
+        { task: "Update my resume", blocked: true },
+      ],
+    });
+    expect(reply).toContain('"Outline one paragraph" (my estimate: 15 minutes)');
+    expect(reply).toContain("accept or reject it on the Goals page");
+    expect(reply).toContain('marked "Update my resume" as blocked');
+    expect(reply).not.toContain("I did not find a goal or task");
+  });
+
+  it("H5: tells the models to ask before suggesting, and to set a blocker only when the user reports one", () => {
+    expect(captureSystemPrompt()).toContain("stuck");
+    expect(captureSystemPrompt()).toContain("blocker");
+    expect(replySystemPrompt()).toContain("difficulty");
+    expect(replySystemPrompt()).toContain("difficultyAnswers");
+  });
+
+  it("H5: gives the reply model the sentences to say for a smaller step and a blocked task", () => {
+    expect(replySystemPrompt()).toContain(
+      "You can accept or reject it on the Goals page; nothing changes until you accept it.",
+    );
+    expect(replySystemPrompt()).toContain("I marked TASK as blocked; you can change that on the Goals page.");
   });
 });

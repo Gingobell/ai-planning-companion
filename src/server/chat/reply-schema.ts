@@ -6,7 +6,9 @@ export type ReplyQuestion =
   | { topic: "effort"; task: string; suggestedEstimate?: string }
   | { topic: "availability"; task: string }
   // Whether a condition the user described is only for now, with the preference to plan by if it keeps happening.
-  | { topic: "condition"; condition: string; proposal: string };
+  | { topic: "condition"; condition: string; proposal: string }
+  // What makes a task hard, asked when the user says they are stuck on it, before any suggestion (#19).
+  | { topic: "difficulty"; task: string };
 
 // What the user may choose when work does not fit; the assistant offers these and applies none of them.
 // Worded as the end of "you can ...", so the model and the template use the same phrases.
@@ -49,9 +51,23 @@ export interface ReplyFacts {
   // the facts that explain why and what the user may choose instead. The deadline itself never changes.
   noFit: NoFit[];
   questions: ReplyQuestion[];
+  // Changes to the saved plan asked for in chat (#17), each worded as done, such as 'Moved "Lab 5" from ... to
+  // ...'. planChanged was saved and can be undone; planChangesProposed waits for Apply changes; planChangesRefused
+  // was not saved, with the reason; planKeptAsIs means the user dropped a listed change; planChangeUnclear means
+  // the message asked for a change the app could not read (such as a move with no new time), so nothing changed.
+  planChanged?: string[];
+  planChangesProposed?: string[];
+  planChangesRefused?: { item: string; reason: string }[];
+  planKeptAsIs?: boolean;
+  planChangeUnclear?: boolean;
   // Steps the assistant proposed for a goal, each with its own estimate when it made one, such as "1 hour". They
   // wait on the Goals page for the user to accept, edit or reject them (#18).
   stepsProposed?: { goal: string; steps: { title: string; estimate?: string }[] }[];
+  // The message answered today's check-in (#23 R8), so the reply thanks the user for the update.
+  checkInAnswered?: boolean;
+  // Answers to difficulty questions (#19): the task, the smaller step the assistant proposed for it, if any, with its
+  // own estimate, and whether the task was marked blocked because the user reported a blocker.
+  difficultyAnswers?: { task: string; smallerStep?: { title: string; estimate?: string }; blocked?: true }[];
 }
 
 export const replySchema = z.object({
@@ -72,7 +88,7 @@ export function replySystemPrompt(): string {
   return [
     "You write a planning assistant's short chat reply. Write it in the language of userMessage.",
     "Confirm only what saved, deadlinesSet, estimatesSet, workingHoursSet, preferencesSaved, blocksProposed,",
-    "blocksBooked, blocksNotBooked, noFit and stepsProposed contain, keeping titles, dates, times and durations as given; add no other facts, and",
+    "blocksBooked, blocksNotBooked, noFit, stepsProposed and difficultyAnswers contain, keeping titles, dates, times and durations as given; add no other facts, and",
     "never suggest a date or duration that the facts do not give. Present a proposed block as",
     "a suggestion the user can accept. Explain each noFit entry as a conflict with its facts: the deadline passed;",
     "or the task needs `needed` while the longest free stretch before the deadline is `longestFree` (when longestFree",
@@ -92,9 +108,24 @@ export function replySystemPrompt(): string {
     "you can plan by its proposal from now on; change nothing yet. Say each preferencesSaved entry is remembered.",
     "For each contextsSaved entry, say it is noted only through that day and future plans stay as they are. For each",
     "preferencesNotSaved entry, say it was not saved because the user removed or corrected it before.",
+    "Only when planChanged has entries, tell the user each change you made, in your own words, then say this",
+    "sentence in the user's language, addressed to them: 'You can undo this until your next change.' Present",
+    "planChangesProposed as a list the user can apply or keep as is, and say nothing changed yet. For each",
+    "planChangesRefused entry, name its item, say it was not changed, and give its reason in your own words.",
+    "When planKeptAsIs is true, say the plan was kept as it is. When planChangeUnclear is true, say you could",
+    "not tell which change to the plan the user meant, nothing changed, and ask them to name the session or task and",
+    "the new time.",
     "Present each stepsProposed entry as suggested steps for its goal, giving each step's estimate as your own, such as",
     "'my estimate: 1 hour', then say this sentence in the user's language, addressed to them: 'You can accept,",
     "edit or reject each step on the Goals page; nothing is planned until you accept one.'",
+    "When checkInAnswered is true, the message answers today's check-in: thank the user for the update in one",
+    "short sentence, and never say that nothing was found or saved.",
+    "difficulty: ask only what makes the task hard right now; give no advice, step or suggestion in that reply.",
+    "For each difficultyAnswers entry, thank the user for explaining. Present its smallerStep as a suggested smaller",
+    "first step, giving its estimate as your own, then say this sentence in the user's language, addressed to them:",
+    "'You can accept or reject it on the Goals page; nothing changes until you accept it.' When blocked is true, say",
+    "this sentence in the user's language with the task's title as TASK: 'I marked TASK as blocked; you can change",
+    "that on the Goals page.'",
     "Return each question's wording in questions, one entry per entry of the questions field and nothing else:",
     "a proposed block, a booked block or a conflict is said in reply only, never added to questions. No markdown.",
   ].join(" ");

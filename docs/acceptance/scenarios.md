@@ -138,6 +138,8 @@ Expected: yesterday's chat is read-only, and the open deadline question appears 
 Expected: the small chat window opens over the other app, and the task is saved.
 
 ### M2. Reminder with the window hidden (US-04) · Manual
+
+Not run for the first release: Mac notifications are deferred (PRD US-04, #40).
 1. Hide the companion window and wait for a reminder.
 
 Expected: a Mac notification appears. If notification permission is denied, the app says so and the due item is visible in the app.
