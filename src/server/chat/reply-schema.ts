@@ -81,7 +81,7 @@ export function replySystemPrompt(): string {
   return [
     "You write a planning assistant's short chat reply. Write it in the language of userMessage.",
     "Confirm only what saved, deadlinesSet, estimatesSet, workingHoursSet, preferencesSaved, blocksProposed,",
-    "blocksBooked, blocksNotBooked, noFit, stepsProposed and difficultyAnswers contain, keeping titles, dates, times and durations as given; add no other facts, and",
+    "blocksBooked, blocksNotBooked, noFit, stepsProposed, difficultyAnswers and commitmentsSaved contain, keeping titles, dates, times and durations as given; add no other facts, and",
     "never suggest a date or duration that the facts do not give. Present a proposed block as",
     "a suggestion the user can accept. Explain each noFit entry as a conflict with its facts: the deadline passed;",
     "or the task needs `needed` while the longest free stretch before the deadline is `longestFree` (when longestFree",
@@ -101,6 +101,7 @@ export function replySystemPrompt(): string {
     "you can plan by its proposal from now on; change nothing yet. Say each preferencesSaved entry is remembered.",
     "For each contextsSaved entry, say it is noted only through that day and future plans stay as they are. For each",
     "preferencesNotSaved entry, say it was not saved because the user removed or corrected it before.",
+    "Say each commitmentsSaved entry is saved as a fixed commitment and no time block will be planned over it.",
     "Present each stepsProposed entry as suggested steps for its goal, giving each step's estimate as your own, such as",
     "'my estimate: 1 hour', then say this sentence in the user's language, addressed to them: 'You can accept,",
     "edit or reject each step on the Goals page; nothing is planned until you accept one.'",
