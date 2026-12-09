@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { TaskStatus } from "@/domain/records";
 import type { ShownRecord, ShownReport } from "@/server/goals/apply";
 import { recordId } from "@/server/input-schemas";
-import { type Parsed } from "@/server/preferences/input";
+import { MAX_TEXT_LENGTH, type Parsed } from "@/server/preferences/input";
 
 // Server actions are public endpoints, so every argument is checked here before it reaches the rules or the
 // database, as on the preferences page.
@@ -33,5 +33,11 @@ export function parseShown(value: unknown): Parsed<ShownRecord> {
 
 export function parseShownReport(value: unknown): Parsed<ShownReport> {
   const result = shownReport.safeParse(value);
+  return result.success ? { kind: "ok", value: result.data } : { kind: "invalid", error: INVALID };
+}
+
+// The rules trim it and refuse an empty one, and say why.
+export function parseCategory(value: unknown): Parsed<string> {
+  const result = z.string().max(MAX_TEXT_LENGTH).safeParse(value);
   return result.success ? { kind: "ok", value: result.data } : { kind: "invalid", error: INVALID };
 }
