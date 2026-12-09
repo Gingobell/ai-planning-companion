@@ -140,6 +140,21 @@ describe("applyConditionAnswers", () => {
     expect(changes.contexts[0]?.endsAt).toBe("2026-12-06T08:00:00Z");
   });
 
+  it("ends a temporary condition at most 14 days ahead, at the end of that day (review of #87)", () => {
+    // Now is Friday, Dec 4 in Los Angeles; 14 days later is Friday, Dec 18, which ends at 08:00 UTC on Dec 19.
+    const changes = applyConditionAnswers(
+      [{ questionIndex: 0, reply: "temporary", endsAt: "2027-06-01T07:00:00Z" }],
+      context(),
+    );
+    expect(changes.contexts[0]?.endsAt).toBe("2026-12-19T08:00:00Z");
+
+    const [asked] = conditionQuestions(
+      [{ description: "busy semester", endsAt: "2027-06-01T07:00:00Z", proposal: afternoon }],
+      { userId, messageId: "m1", now, timeZone },
+    );
+    expect(asked?.conditionEndsAt).toBe("2026-12-19T08:00:00Z");
+  });
+
   it("ends a temporary answer given on a later day at the end of that day", () => {
     // Saturday, Dec 5, 10:00 in Los Angeles, after the question's own day ended.
     const changes = applyConditionAnswers(

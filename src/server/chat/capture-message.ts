@@ -409,6 +409,7 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
     userId,
     messageId,
     timeZone,
+    now,
     preferenceScopes: confirmed.map((preference) => preference.scope),
   });
   // Goals first, so a task's goal exists before the task that points at it. A record that already
@@ -692,7 +693,12 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
     ...(availabilityChanges.user === undefined
       ? {}
       : { workingHoursSet: describeAvailability(availabilityChanges.user.availability) }),
-    preferencesSaved: [...stated, ...conditionChanges.preferences].map(describePreference),
+    // A preference the user restated with a new window is saved twice, the old one as corrected; only the new one
+    // is reported.
+    preferencesSaved: [
+      ...stated.filter((preference) => preference.status !== "corrected"),
+      ...conditionChanges.preferences,
+    ].map(describePreference),
     contextsSaved: conditionChanges.contexts.map(({ description, endsAt }) => ({
       condition: description,
       through: describeDate(Temporal.Instant.from(endsAt).subtract({ milliseconds: 1 }).toString(), timeZone),

@@ -920,6 +920,25 @@ describe("captureMessage: learning preferences in chat (#20)", () => {
     expect((await repos.preferences.list()).map((p) => p.id)).toEqual(["msg-1:preference:0"]);
   });
 
+  it("L2: a stated preference with a new window corrects the saved one, and the reply names only the new one", async () => {
+    await send("msg-1", "I do interview practice best in the evening.", [
+      learned({ preferences: [evening] }),
+      NO_PHRASING,
+    ]).result;
+    const later = { ...evening, preferredWindow: { start: "19:00", end: "22:00" } };
+    const second = send("msg-2", "Actually, interview practice works best from 19:00 to 22:00.", [
+      learned({ preferences: [later] }),
+      NO_PHRASING,
+    ]);
+    await second.result;
+
+    expect((await repos.preferences.list()).map((p) => [p.id, p.status, p.preferredWindow?.start])).toEqual([
+      ["msg-1:preference:0", "corrected", "18:00"],
+      ["msg-2:preference:0", "confirmed", "19:00"],
+    ]);
+    expect(replyFacts(second.requests).preferencesSaved).toEqual(["Interview practice in the evening, 19:00 to 22:00"]);
+  });
+
   it("L2: a stated preference with an impossible time is not saved, and the rest of the message is", async () => {
     const { run } = capture(
       "Interview practice until midnight, and write the blog post.",

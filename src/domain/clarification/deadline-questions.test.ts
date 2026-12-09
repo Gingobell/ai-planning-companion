@@ -124,6 +124,19 @@ describe("applyDeadlineAnswers: a target date is saved only after the user agree
     }
   });
 
+  it("saves no deadline and proposes no target more than ten years ahead (review of #14)", () => {
+    const named = applyDeadlineAnswers(
+      [{ questionIndex: 0, reply: "gave-date", date: { localDate: "9999-12-31" }, statedByUser: true }],
+      context([question("t1")]),
+    );
+    expect(named.tasks).toEqual([]);
+    const suggested = applyDeadlineAnswers(
+      [{ questionIndex: 0, reply: "no-deadline", suggestedTarget: { localDate: "2040-01-01" } }],
+      context([question("t1")]),
+    );
+    expect(suggested.questions.some((q) => q.proposedDeadline !== undefined)).toBe(false);
+  });
+
   it("clears the proposal when the user declines, and keeps the question open", () => {
     const changes = applyDeadlineAnswers(
       [{ questionIndex: 0, reply: "declines" }],

@@ -131,7 +131,7 @@ The product has four feature areas, all working on the same saved information. A
 
 ### Rules
 
-**Deadlines.** A deadline is either external or a target date agreed with the user; the assistant never invents one. A task without a deadline stays unscheduled. Moving a time block does not change the deadline.
+**Deadlines.** A deadline is either external or a target date agreed with the user; the assistant never invents one. A task without a deadline stays unscheduled. Moving a time block does not change the deadline. A deadline more than ten years ahead is not saved.
 
 **Tasks and progress.** A task can be not started, in progress, blocked, completed or canceled, and users can correct its state. Partial work stays in progress unless the user reports a blocker. Scheduled time and completion are separate: finishing a time block does not complete its task or goal, and a task may need several sessions. A longer-term goal is complete when the user confirms its outcome has been reached.
 
@@ -139,7 +139,7 @@ The product has four feature areas, all working on the same saved information. A
 
 **Reminders and check-ins.** Completing or canceling a task removes its pending reminders; rescheduling updates the reminders for that time block. Delivery retries never create duplicate reminders. An unanswered check-in leaves progress unknown: it does not lead to an assumption of failure or to repeated, escalating messages.
 
-**Preferences and context.** Temporary conditions expire at the end of their stated period. Possible patterns stay tentative until the user confirms them, and the assistant's own suggestions are never treated as user facts. Corrections apply to later plans, and a corrected or removed preference is never restored from older conversations. Preferences never override fixed commitments or deadlines; conflicts are explained to the user.
+**Preferences and context.** Temporary conditions expire at the end of their stated period. A temporary condition lasts at most 14 days. Possible patterns stay tentative until the user confirms them, and the assistant's own suggestions are never treated as user facts. Corrections apply to later plans, and a corrected or removed preference is never restored from older conversations. Preferences never override fixed commitments or deadlines; conflicts are explained to the user.
 
 **Conversations.** Each local day in the user's timezone has one chat. Earlier days stay readable as history but are not continued; open questions and saved records carry over into the new day.
 
