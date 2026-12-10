@@ -19,8 +19,8 @@ Sign up, then use the sidebar: Chat, Today, Week, Goals & tasks and Preferences.
 
 **Chat**
 - Tell it a goal or task in a sentence. It saves it at once, then asks what the plan needs, at most two questions at a time, starting with the deadline. Pick a numbered answer (or press its number key) or just type.
-- No fixed date: it suggests a target date on a card. Accept saves it; Another time lets you give your own.
-- Once a task has a deadline, it asks how long it takes (or offers its own estimate, marked Estimate) and, the first time, when you usually work. Then it proposes a time block on a card, such as Tue, Dec 1, 10:00 AM to 12:00 PM. Accept books it if the time is still free, otherwise it says why and proposes the next free slot; Another time offers the next free slot.
+- No fixed date: it suggests a target date on a card. Accept saves it; Another date lets you give your own.
+- Once a task has a deadline, it asks how long it takes (or offers its own estimate, marked Estimate, with Accept or Another estimate) and, the first time, when you usually work, unless you already told it. Then it proposes a time block on a card, such as Tue, Dec 1, 10:00 AM to 12:00 PM. Accept books it if the time is still free, otherwise it says why and proposes the next free slot; Another time offers the next free slot.
 - A task without a deadline is never scheduled. If a task does not fit before its deadline, it says why and never moves the deadline: it offers the longest free stretch of at least 30 minutes as a shorter session, and suggests adding working hours or setting a new date yourself.
 - Tell it about a goal, such as "I want to land a summer internship", or ask it to break one down, and it suggests up to five steps, each with its own estimate. Steps get no questions or time blocks until you accept them on the Goals page.
 - Say you are stuck, such as "I'm stuck on my resume", and it asks what makes it hard. Your answer may bring one smaller first step (a suggestion, as above). The task is marked blocked only when something outside your control holds it up, such as waiting on someone.

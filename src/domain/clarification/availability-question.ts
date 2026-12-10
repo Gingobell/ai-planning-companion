@@ -72,5 +72,19 @@ export function applyAvailabilityAnswers(
     changes.user = { ...context.user, availability: weeklyAvailability(windows) };
     changes.questions.push({ ...question, status: "answered" });
   }
+  // Hours the message states without answering the question, such as with a new task, are saved by the same rules
+  // and answer every open working-hours question, so none is asked again (#108). An answer's hours come first.
+  const stated = context.statedHours;
+  if (
+    changes.user === undefined &&
+    stated?.statedByUser === true &&
+    stated.windows.length > 0 &&
+    stated.windows.every(isValidWindow)
+  ) {
+    changes.user = { ...context.user, availability: weeklyAvailability(stated.windows) };
+    const open = context.questions.filter((q) => q.topic === "availability" && q.status === "open");
+    changes.questions = open.map((q) => ({ ...q, status: "answered" }));
+    changes.followUps = [];
+  }
   return changes;
 }

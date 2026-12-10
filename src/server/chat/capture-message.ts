@@ -523,7 +523,8 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
     if (!isKept(await repos.preferences.save(preference))) return { kind: "save-failed" };
 
   // Answers to earlier questions, each by the rules of its topic: a named date or duration is saved, a
-  // suggestion waits for "yes", and only working hours the user states become availability.
+  // suggestion waits for "yes", and only working hours the user states become availability, also when the
+  // message states them without being asked (#108).
   const answers = extraction.value.answers ?? [];
   const deadlineChanges = applyDeadlineAnswers(
     answersFor<DeadlineAnswer>(answers, openQuestions, "deadline", DEADLINE_REPLIES),
@@ -542,7 +543,21 @@ export async function captureMessage(input: CaptureMessageInput): Promise<Captur
         ? {}
         : { windows: answer.windows.map((window) => ({ ...window, days: toWeekdays(window.days) })) }),
     })),
-    { questions: openQuestions, user },
+    {
+      questions: openQuestions,
+      user,
+      ...(extraction.value.workingHours === undefined
+        ? {}
+        : {
+            statedHours: {
+              ...extraction.value.workingHours,
+              windows: extraction.value.workingHours.windows.map((window) => ({
+                ...window,
+                days: toWeekdays(window.days),
+              })),
+            },
+          }),
+    },
   );
   // "Just today" saves a context that expires; "from now on" confirms the proposal through the preference rules.
   const conditionChanges = applyConditionAnswers(
