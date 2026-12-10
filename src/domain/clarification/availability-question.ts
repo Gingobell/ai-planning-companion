@@ -17,6 +17,12 @@ export interface AvailabilityAnswer {
   statedByUser?: boolean;
 }
 
+// Working hours a message states without answering a working-hours question, such as with a new task (#108).
+export interface StatedHours {
+  windows: StatedWindow[];
+  statedByUser: boolean;
+}
+
 export interface AvailabilityAnswerChanges {
   user?: User;
   questions: OpenQuestion[];
@@ -45,7 +51,7 @@ function weeklyAvailability(windows: StatedWindow[]): WeeklyAvailability {
 // (PRD Section 7: availability is never invented). Anything not stated, or any invalid window, asks again.
 export function applyAvailabilityAnswers(
   answers: AvailabilityAnswer[],
-  context: { questions: OpenQuestion[]; user: User },
+  context: { questions: OpenQuestion[]; user: User; statedHours?: StatedHours },
 ): AvailabilityAnswerChanges {
   const changes: AvailabilityAnswerChanges = { questions: [], followUps: [] };
   const seen = new Set<number>();
