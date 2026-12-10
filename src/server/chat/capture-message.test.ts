@@ -2103,3 +2103,60 @@ describe("captureMessage: a deadline stated in the message is kept (#105)", () =
     );
   });
 });
+
+describe("captureMessage: small chat issues from acceptance round 1 (#108)", () => {
+  const LAB_ID = "msg-1:task:0";
+  const weekdays = [{ days: [1, 2, 3, 4, 5], start: "09:00", end: "18:00" }];
+  const nineToSix = { start: "09:00", end: "18:00" };
+  const labWithEstimate: ExtractedItem = { ...lab, estimate: { minutes: 120, statedByUser: true } };
+
+  it("saves working hours stated with a new task and proposes a block instead of asking for them", async () => {
+    await setAvailability({});
+    const { run } = capture(
+      "Lab 5 is due Thursday at 11:59 pm and takes 2 hours. I usually work weekdays 9 am to 6 pm.",
+      { kind: "ok", value: { items: [labWithEstimate], workingHours: { windows: weekdays, statedByUser: true } } },
+      NO_PHRASING,
+    );
+    const result = await run();
+
+    expect((await repos.user.get())?.availability).toEqual({
+      1: [nineToSix],
+      2: [nineToSix],
+      3: [nineToSix],
+      4: [nineToSix],
+      5: [nineToSix],
+    });
+    expect(await repos.openQuestions.get(`${LAB_ID}:availability`)).toBeUndefined();
+    expect(await repos.timeBlocks.list()).toEqual([expect.objectContaining({ taskId: LAB_ID, status: "proposed" })]);
+    expect(result.kind === "captured" && result.reply).toContain("Saved your working hours");
+  });
+
+  it("saves working hours stated while answering the effort question, so they are not asked next", async () => {
+    await setAvailability({});
+    await send("msg-1", "Lab 5 is due Thursday at 11:59 pm.", [extracted(lab), NO_PHRASING]).result;
+    await send("msg-2", "About 2 hours. I usually work weekdays 9 am to 6 pm.", [
+      {
+        kind: "ok",
+        value: {
+          items: [],
+          answers: [{ questionIndex: 0, reply: "gave-duration", minutes: 120, statedByUser: true }],
+          workingHours: { windows: weekdays, statedByUser: true },
+        },
+      },
+      NO_PHRASING,
+    ]).result;
+
+    expect(await repos.openQuestions.get(`${LAB_ID}:availability`)).toBeUndefined();
+    expect(await repos.timeBlocks.list()).toEqual([expect.objectContaining({ taskId: LAB_ID, status: "proposed" })]);
+  });
+
+  it("tells the extraction model where stated working hours go", () => {
+    expect(captureSystemPrompt()).toContain("put them in workingHours");
+  });
+
+  it("tells the extraction model to keep request wording out of titles", () => {
+    expect(captureSystemPrompt()).toContain(
+      "'Plan 1 hour of mock interview practice for the Meta internship' is 'Mock interview practice for the Meta internship'",
+    );
+  });
+});

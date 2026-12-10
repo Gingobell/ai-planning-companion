@@ -17,6 +17,12 @@ export interface AvailabilityAnswer {
   statedByUser?: boolean;
 }
 
+// Working hours a message states without answering a working-hours question, such as with a new task (#108).
+export interface StatedHours {
+  windows: StatedWindow[];
+  statedByUser: boolean;
+}
+
 export interface AvailabilityAnswerChanges {
   user?: User;
   questions: OpenQuestion[];
@@ -45,7 +51,7 @@ function weeklyAvailability(windows: StatedWindow[]): WeeklyAvailability {
 // (PRD Section 7: availability is never invented). Anything not stated, or any invalid window, asks again.
 export function applyAvailabilityAnswers(
   answers: AvailabilityAnswer[],
-  context: { questions: OpenQuestion[]; user: User },
+  context: { questions: OpenQuestion[]; user: User; statedHours?: StatedHours },
 ): AvailabilityAnswerChanges {
   const changes: AvailabilityAnswerChanges = { questions: [], followUps: [] };
   const seen = new Set<number>();
@@ -65,6 +71,20 @@ export function applyAvailabilityAnswers(
     }
     changes.user = { ...context.user, availability: weeklyAvailability(windows) };
     changes.questions.push({ ...question, status: "answered" });
+  }
+  // Hours the message states without answering the question, such as with a new task, are saved by the same rules
+  // and answer every open working-hours question, so none is asked again (#108). An answer's hours come first.
+  const stated = context.statedHours;
+  if (
+    changes.user === undefined &&
+    stated?.statedByUser === true &&
+    stated.windows.length > 0 &&
+    stated.windows.every(isValidWindow)
+  ) {
+    changes.user = { ...context.user, availability: weeklyAvailability(stated.windows) };
+    const open = context.questions.filter((q) => q.topic === "availability" && q.status === "open");
+    changes.questions = open.map((q) => ({ ...q, status: "answered" }));
+    changes.followUps = [];
   }
   return changes;
 }
