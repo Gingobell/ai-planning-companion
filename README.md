@@ -1,6 +1,6 @@
 # AI Planning Companion
 
-**[Open the app](https://ai-planning-companion.vercel.app) · [Try a task](#try-a-task) · [Architecture](#architecture) · [Run locally](#getting-started) · [Project 3 evidence](#project-3-evidence)**
+**[Open the app](https://ai-planning-companion.vercel.app) · [PRD](docs/product/PRD.md) · [Try a task](#try-a-task) · [Architecture](#architecture) · [Run locally](#getting-started) · [Project 3 evidence](#project-3-evidence)**
 
 A deadline tells you when work is due. AI Planning Companion helps you find time to do it. Describe a task in chat, review a proposed time, and accept it to put it on your calendar.
 
