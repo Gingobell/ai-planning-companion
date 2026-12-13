@@ -2,36 +2,46 @@
 
 **[Open the app](https://ai-planning-companion.vercel.app) · [PRD](docs/product/PRD.md) · [Project 3 evidence](#project-3-evidence) · [Architecture](#architecture) · [Run locally](#getting-started)**
 
-AI Planning Companion is a conversational planner for people balancing coursework, career goals and personal projects. Tell it what you need to do. It turns larger goals into manageable steps, finds time around existing commitments and checks in as your plans change.
+AI Planning Companion helps students turn a list of deadlines into a weekly schedule they can follow. Describe your goals, coursework and existing commitments in chat. The planner breaks goals into steps and suggests work sessions that fit around your classes and other plans. **You decide what goes on your calendar.**
 
 Built by Jingyi Fu and Sihui Lyu for CS6983 Project 3.
 
 ## How it works
 
-> “I need two hours to finish my report by Thursday at 5 pm.”
+> “I have a design review on Monday. I need an hour to finish my slides and 30 minutes to rehearse. I want both done by Sunday evening.”
 
-The planner asks for missing details, checks your working hours and fixed commitments, and proposes a work session. If two hours won’t fit, it can offer a shorter session. Accept it to see the session in **Week** and in **Today** on the scheduled day. If a meeting comes up, move the session in chat or on the calendar without changing the deadline.
+The planner checks your working hours and commitments, asking for any missing details. In this example, you accept two suggestions for Saturday morning. Both sessions appear in **Week** and in **Today** on Saturday.
 
-You can also start with a goal like **“I want to prepare for interviews.”** Choose from suggested steps, review the assistant’s estimates and track progress at your own pace. A task can stay on your list without a date. The planner schedules it only after you provide or accept a deadline.
+| Saturday | Task |
+| --- | --- |
+| 10:00 to 11:00 am | Finish my slides |
+| 11:00 to 11:30 am | Rehearse |
 
-**Preferences** carry across days. If you prefer to practice in the evening, the planner looks for an evening slot first. At a daily check-in, you can report progress, explain what’s getting in the way or change the plan.
+If a meeting comes up, move rehearsal in chat or on the calendar. The Sunday deadline stays the same. If the full session no longer fits, the planner explains the conflict and can suggest a shorter one.
 
-[Try the web app](https://ai-planning-companion.vercel.app/sign-in) · [See an example week](docs/evidence/22-today-week/week-wide-moved.png) · [Set up the Mac shortcut](desktop/README.md)
+## Core features
 
-The optional Mac companion opens the same chat with `Cmd+Shift+Space`. While the app is open, it checks for reminders and check-ins once a minute.
+The four areas share the same tasks, schedule and preferences.
+
+| Area | What you can do |
+| --- | --- |
+| Chat and Mac companion | Capture a task, describe a one-time commitment with a date and times, or revise a plan in conversation. The optional [Mac companion](desktop/README.md) opens the same chat with `Cmd+Shift+Space`. |
+| Today and Week | See accepted sessions alongside fixed commitments, move a session and report progress. [View an example week](docs/evidence/22-today-week/week-wide-moved.png). |
+| Goals and tasks | Break a goal into steps, review estimates in chat, then edit, accept or reject suggestions on the Goals page. Tasks can stay undated until you provide or accept a deadline. |
+| Preferences and reminders | Save preferred working hours, correct remembered preferences and set check-in times. While the app is open, it checks for reminders and check-ins once a minute. |
 
 ## Project 3 evidence
 
 | Area | Where to look |
 | --- | --- |
-| Application quality | [Six user stories](docs/product/PRD.md) · [Interface design](DESIGN.md) · [Acceptance scenarios](docs/acceptance/scenarios.md) · [Test results](docs/acceptance/round-1.md) |
+| Application quality | [Six user stories](docs/product/PRD.md) · [Interface design](DESIGN.md) · [Acceptance scenarios](docs/acceptance/scenarios.md) · [First-round acceptance results](docs/acceptance/round-1.md) |
 | Claude Code mastery | [Development workflow](#built-with-claude-code) · [CLAUDE.md history](https://github.com/Gingobell/ai-planning-companion/commits/main/CLAUDE.md) · [Usage records](docs/evidence/) |
 | Testing and TDD | [Test strategy and coverage](#testing) · [TDD protocol](docs/engineering/tdd-workflow.md) · [Playwright tests](e2e/signed-out.spec.ts) |
 | CI/CD and production | [GitHub Actions runs](https://github.com/Gingobell/ai-planning-companion/actions) · [Deployments](https://github.com/Gingobell/ai-planning-companion/actions/workflows/deploy.yml) · [Security gates](#cicd-and-security) |
 | Pair process | [Sprint plans](docs/plans/p3-sprints.md) · [Work split](docs/plans/p3-work-split.md) · [Peer reviews](#team-process) |
-| Documentation and demo | [Product walkthrough](#how-it-works) · [Architecture diagram](#architecture) · [Local setup](#getting-started) |
+| Documentation | [Product walkthrough](#how-it-works) · [Core features](#core-features) · [Architecture diagram](#architecture) · [Local setup](#getting-started) |
 
-The [requirements checklist](docs/plans/p3-requirements.md) maps individual criteria to supporting records.
+The [requirements checklist](docs/plans/p3-requirements.md) records progress against the course criteria as of December 9, 2026.
 
 ## Architecture
 
@@ -66,7 +76,7 @@ See the [model adapter](src/llm/) and [architecture decisions](CLAUDE.md#archite
 
 ## Built with Claude Code
 
-A review caught a retry that could save a task twice if the user added a trailing space. We fixed the comparison and changed our review skill to ask whether the browser and server interpret the same input consistently. The [review record](docs/evidence/11-skills/clear-review.txt) traces that change from the original comment to version 2.
+We used Claude Code to explore product requirements, write tests and implement features in parallel. Shared instructions kept both sessions aligned on planning rules. We reviewed each other’s changes and used what we learned to improve our [review skill](docs/evidence/11-skills/clear-review.txt).
 
 | Practice | Configuration and evidence |
 | --- | --- |
@@ -78,19 +88,23 @@ A review caught a retry that could save a task twice if the user added a trailin
 
 ## Testing
 
-**Coverage on December 9, 2026:** 97% of lines and 89% of branches in the web project. The course target is 70%. Each [CI run](https://github.com/Gingobell/ai-planning-companion/actions/workflows/ci.yml) reports its own measurements.
+**Web coverage measured December 9, 2026:** 97% of lines and 89% of branches. Each [CI run](https://github.com/Gingobell/ai-planning-companion/actions/workflows/ci.yml) reports its own measurements.
 
 | Layer | Behavior under test |
 | --- | --- |
 | Unit | [Vitest scheduling tests](src/domain/scheduling/recommend-time-block.test.ts) cover missing deadlines, availability and conflicting commitments. |
 | Integration | [Chat actions](src/server/chat/actions.test.ts) and [repository tests](src/data/postgres/repositories.test.ts) exercise persistence and account isolation with PGlite. |
-| End to end | [Playwright in CI](e2e/signed-out.spec.ts) checks redirects and sign-in controls. [Deployed acceptance tests](docs/acceptance/round-1.md) cover signed-in interactions with the live model. |
+| End to end | [Playwright in CI](e2e/signed-out.spec.ts) checks redirects and sign-in controls. [First-round production checks](docs/acceptance/round-1.md) cover signed-in interactions with the live model. |
 
-**Follow a TDD cycle.** The scheduler needs a deadline before it can recommend a session. Trace the [failing test](https://github.com/Gingobell/ai-planning-companion/commit/5e23334a9a98692933b8c4851292e2176086af5e), [first passing implementation](https://github.com/Gingobell/ai-planning-companion/commit/760ef07332a342bd3047a24a0cee8bea9e0d708f) and [subsequent refactor](https://github.com/Gingobell/ai-planning-companion/commit/e6352c35895866034818671fb7c2b2a021cf5876) alongside the [test log](docs/evidence/03-tdd/log.txt).
+**Three documented red-green-refactor cycles** cover [time block recommendations](docs/evidence/03-tdd/log.txt), [database persistence](docs/evidence/05-database/log.txt) and [task progress](docs/evidence/06-progress/log.txt).
 
-More test-first records cover [repositories](docs/evidence/05-database/log.txt), [capture](docs/evidence/09-capture/), [clarification](docs/evidence/10-clarification/), [progress](docs/evidence/06-progress/log.txt), [reminders](docs/evidence/07-reminders/) and [preferences](docs/evidence/14-preferences/).
+**Follow the scheduling example.** The scheduler needs a deadline before it can recommend a session. Trace the [failing test](https://github.com/Gingobell/ai-planning-companion/commit/5e23334a9a98692933b8c4851292e2176086af5e), [first passing implementation](https://github.com/Gingobell/ai-planning-companion/commit/760ef07332a342bd3047a24a0cee8bea9e0d708f) and [subsequent refactor](https://github.com/Gingobell/ai-planning-companion/commit/e6352c35895866034818671fb7c2b2a021cf5876) alongside the [test log](docs/evidence/03-tdd/log.txt).
+
+Additional test-first records cover [capture](docs/evidence/09-capture/), [clarification](docs/evidence/10-clarification/), [reminders](docs/evidence/07-reminders/) and [preferences](docs/evidence/14-preferences/).
 
 ## CI/CD and security
+
+The eight pipeline stages run across pull requests and the main branch. Production deployment requires a successful CI run on the same commit.
 
 | Trigger | Pipeline stages |
 | --- | --- |
@@ -102,13 +116,18 @@ Four security gates cover [secret detection before commit](.githooks/pre-commit)
 
 ## Team process
 
-Jingyi Fu led chat, scheduling, data access and deployment. Sihui Lyu led the calendar, progress tracking, reminders, Mac companion and browser testing. We planned [two sprints](docs/plans/p3-sprints.md), posted async standups and reviewed each other’s changes.
+We planned [two sprints](docs/plans/p3-sprints.md), shared async standups and reviewed each other’s changes. The [work split](docs/plans/p3-work-split.md) connects each area to its owner.
+
+| Contributor | Primary areas |
+| --- | --- |
+| Jingyi Fu | Chat, scheduling, data access and deployment |
+| Sihui Lyu | Calendar, progress tracking, reminders, Mac companion and browser testing |
 
 - **Parallel work.** The [Goals page](https://github.com/Gingobell/ai-planning-companion/pull/81) and [Today and Week views](https://github.com/Gingobell/ai-planning-companion/pull/83) were built concurrently in separate Git worktrees.
 - **From issue to review.** Compare the [chat editing acceptance criteria](https://github.com/Gingobell/ai-planning-companion/issues/17) with the [implementation and review](https://github.com/Gingobell/ai-planning-companion/pull/93).
 - **Writer and reviewer.** [PR #88](https://github.com/Gingobell/ai-planning-companion/pull/88) and [PR #92](https://github.com/Gingobell/ai-planning-companion/pull/92) show [C.L.E.A.R. reviews](CLAUDE.md#code-review-clear) and [AI disclosure](.github/pull_request_template.md) covering the tool, estimated contribution and human review.
 
-[Team responsibilities](docs/plans/p3-work-split.md) · [Sprint board](https://github.com/users/Gingobell/projects/2)
+[Sprint board](https://github.com/users/Gingobell/projects/2)
 
 ## Getting started
 
