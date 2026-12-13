@@ -34,14 +34,12 @@ The four areas share the same tasks, schedule and preferences.
 
 | Area | Where to look |
 | --- | --- |
-| Application quality | [Six user stories](docs/product/PRD.md) · [Interface design](DESIGN.md) · [Acceptance scenarios](docs/acceptance/scenarios.md) · [First-round acceptance results](docs/acceptance/round-1.md) |
+| Application quality | [Six user stories](docs/product/PRD.md) · [Interface design](DESIGN.md) · [Acceptance scenarios](docs/acceptance/scenarios.md) · [Acceptance results](docs/acceptance/) |
 | Claude Code mastery | [Development workflow](#built-with-claude-code) · [CLAUDE.md history](https://github.com/Gingobell/ai-planning-companion/commits/main/CLAUDE.md) · [Usage records](docs/evidence/) |
 | Testing and TDD | [Test strategy and coverage](#testing) · [TDD protocol](docs/engineering/tdd-workflow.md) · [Playwright tests](e2e/signed-out.spec.ts) |
 | CI/CD and production | [GitHub Actions runs](https://github.com/Gingobell/ai-planning-companion/actions) · [Deployments](https://github.com/Gingobell/ai-planning-companion/actions/workflows/deploy.yml) · [Security gates](#cicd-and-security) |
 | Pair process | [Sprint plans](docs/plans/p3-sprints.md) · [Work split](docs/plans/p3-work-split.md) · [Peer reviews](#team-process) |
 | Documentation | [Product walkthrough](#how-it-works) · [Core features](#core-features) · [Architecture diagram](#architecture) · [Local setup](#getting-started) |
-
-The [requirements checklist](docs/plans/p3-requirements.md) records progress against the course criteria as of December 9, 2026.
 
 ## Architecture
 
@@ -94,7 +92,7 @@ We used Claude Code to explore product requirements, write tests and implement f
 | --- | --- |
 | Unit | [Vitest scheduling tests](src/domain/scheduling/recommend-time-block.test.ts) cover missing deadlines, availability and conflicting commitments. |
 | Integration | [Chat actions](src/server/chat/actions.test.ts) and [repository tests](src/data/postgres/repositories.test.ts) exercise persistence and account isolation with PGlite. |
-| End to end | [Playwright in CI](e2e/signed-out.spec.ts) checks redirects and sign-in controls. [First-round production checks](docs/acceptance/round-1.md) cover signed-in interactions with the live model. |
+| End to end | [Playwright in CI](e2e/signed-out.spec.ts) checks redirects and sign-in controls. [Production acceptance tests](docs/acceptance/) cover signed-in interactions with the live model. |
 
 **Three documented red-green-refactor cycles** cover [time block recommendations](docs/evidence/03-tdd/log.txt), [database persistence](docs/evidence/05-database/log.txt) and [task progress](docs/evidence/06-progress/log.txt).
 
