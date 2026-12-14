@@ -10,7 +10,9 @@ Built by Jingyi Fu and Sihui Lyu for CS6983 Project 3.
 
 > “I have a design review on Monday. I need an hour to finish my slides and 30 minutes to rehearse. I want both done by Sunday evening.”
 
-The planner checks your working hours and commitments, asking for any missing details. In this example, you accept two suggestions for Saturday morning. Both sessions appear in **Week** and in **Today** on Saturday.
+You can state your usual working hours in chat. The planner checks those hours and your commitments, then asks for any missing details. You can choose **Another date**, **Another estimate** or **Another time** to revise a suggestion.
+
+In this example, you accept two suggestions for Saturday morning. Both sessions appear in **Week** and in **Today** on Saturday.
 
 | Saturday | Task |
 | --- | --- |

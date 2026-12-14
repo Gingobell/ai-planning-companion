@@ -89,3 +89,52 @@ describe("applyAvailabilityAnswers: only hours the user states become availabili
     expect(changes).toEqual({ questions: [], followUps: [] });
   });
 });
+
+describe("applyAvailabilityAnswers: working hours the message states without being asked (#108)", () => {
+  const weekdays = [{ days: [...WEEKDAYS], start: "09:00", end: "18:00" }];
+  const nineToSix = { start: "09:00", end: "18:00" };
+  const WEEKDAYS_9_TO_6 = { 1: [nineToSix], 2: [nineToSix], 3: [nineToSix], 4: [nineToSix], 5: [nineToSix] };
+
+  it("saves stated hours as availability when no working-hours question is open", () => {
+    const changes = applyAvailabilityAnswers([], {
+      questions: [],
+      user,
+      statedHours: { windows: weekdays, statedByUser: true },
+    });
+    expect(changes).toEqual({ user: { ...user, availability: WEEKDAYS_9_TO_6 }, questions: [], followUps: [] });
+  });
+
+  it("answers every open working-hours question, and no other question, when the message states the hours", () => {
+    const other = question({ id: "t2:availability", taskId: "t2" });
+    const effort = question({ id: "t1:effort", topic: "effort" });
+    const changes = applyAvailabilityAnswers([], {
+      questions: [question(), other, effort, question({ id: "t3:availability", taskId: "t3", status: "answered" })],
+      user,
+      statedHours: { windows: weekdays, statedByUser: true },
+    });
+    expect(changes.user?.availability).toEqual(WEEKDAYS_9_TO_6);
+    expect(changes.questions).toEqual([question({ status: "answered" }), { ...other, status: "answered" }]);
+    expect(changes.followUps).toEqual([]);
+  });
+
+  it("ignores hours the model assumed or that are invalid", () => {
+    for (const statedHours of [
+      { windows: weekdays, statedByUser: false },
+      { windows: [], statedByUser: true },
+      { windows: [{ days: [1 as const], start: "18:00", end: "09:00" }], statedByUser: true },
+    ]) {
+      const changes = applyAvailabilityAnswers([], { questions: [question()], user, statedHours });
+      expect(changes).toEqual({ questions: [], followUps: [] });
+    }
+  });
+
+  it("keeps the hours of an answer to the question when both are given", () => {
+    const answered = [{ days: [1 as const], start: "10:00", end: "12:00" }];
+    const changes = applyAvailabilityAnswers(
+      [{ questionIndex: 0, reply: "gave-hours", statedByUser: true, windows: answered }],
+      { questions: [question()], user, statedHours: { windows: weekdays, statedByUser: true } },
+    );
+    expect(changes.user?.availability).toEqual({ 1: [{ start: "10:00", end: "12:00" }] });
+    expect(changes.questions).toEqual([question({ status: "answered" })]);
+  });
+});

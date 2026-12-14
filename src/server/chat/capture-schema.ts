@@ -65,6 +65,15 @@ const preferenceProposal = z.object({
     .describe("The time of day it asks for, when it names one"),
 });
 
+// Windows of hours the user says they usually work: the same start and end on each listed weekday.
+const workingWindows = z.array(
+  z.object({
+    days: z.array(z.number().int().min(1).max(7)).describe("ISO weekdays, 1 is Monday and 7 is Sunday"),
+    start: hhmm.describe("Local start time, HH:MM"),
+    end: hhmm.describe("Local end time, HH:MM, after start"),
+  }),
+);
+
 // The shape the model must return for a captured message. Checked by generateValidated before
 // planCapture and applyDeadlineAnswers see it; field descriptions travel to the model inside the derived JSON Schema.
 export const captureExtractionSchema = z.object({
@@ -72,7 +81,10 @@ export const captureExtractionSchema = z.object({
     .array(
       z.object({
         kind: z.enum(["goal", "task"]).describe("goal: a desired outcome; task: one concrete action"),
-        title: z.string().min(1).describe("Short title in the user's own words and language"),
+        title: z
+          .string()
+          .min(1)
+          .describe("Short title of the work in the user's own words and language, without request words"),
         category: z.string().min(1).describe("A short suggested category, such as School, Career or Health"),
         horizon: z.enum(["short", "long"]).optional().describe("Goals only: long for open-ended outcomes"),
         goalIndex: z
@@ -155,20 +167,7 @@ export const captureExtractionSchema = z.object({
           .min(1)
           .optional()
           .describe("not-sure on an effort question only: your realistic estimate in minutes"),
-        windows: z
-          .array(
-            z.object({
-              days: z.array(z.number().int().min(1).max(7)).describe("ISO weekdays, 1 is Monday and 7 is Sunday"),
-              start: z
-                .string()
-                .regex(/^\d{2}:\d{2}$/)
-                .describe("Local start time, HH:MM"),
-              end: z
-                .string()
-                .regex(/^\d{2}:\d{2}$/)
-                .describe("Local end time, HH:MM, after start"),
-            }),
-          )
+        windows: workingWindows
           .optional()
           .describe("Required for gave-hours: every window of hours the user said they usually work"),
         smallerStep: z
@@ -249,6 +248,13 @@ export const captureExtractionSchema = z.object({
     .describe(
       "One-time fixed commitments the user states with a date, a start and an end, such as a seminar; empty if none",
     ),
+  workingHours: z
+    .object({
+      windows: workingWindows.describe("Every window of hours the user said they usually work"),
+      statedByUser: z.boolean().describe("true only when the user named these hours; false for any guess"),
+    })
+    .optional()
+    .describe("When the user usually works, when the message says so and answers no working-hours question"),
   preferences: z
     .array(preferenceProposal)
     .optional()
@@ -290,6 +296,9 @@ export function captureSystemPrompt(): string {
     "days such as 'Thursday' against the current local date given in the prompt, and set statedByUser",
     "to true only when the user said it. Keep titles in the user's language. Include an estimate only when",
     "the user says how long a task takes.",
+    "A title names the work itself, without request words such as 'plan' or 'remind me to', the duration or the",
+    "date: 'Plan 1 hour of mock interview practice for the Meta internship' is 'Mock interview practice for the Meta",
+    "internship'.",
     "If the prompt lists open questions, add an answer only for a question the message clearly replies to:",
     "it names a date, a duration or working hours for that question, says there is no fixed date or the user",
     "is unsure, or accepts or rejects the suggested target or estimate. A message that only mentions new goals",
@@ -302,6 +311,9 @@ export function captureSystemPrompt(): string {
     "December 15 from 2 pm to 4 pm', add it to commitments, not to items, resolving relative days the same way.",
     "Leave out a commitment without a date or times, one the user is not sure of, and one that repeats, such as a",
     "class every Tuesday.",
+    "When the message says when the user usually works, such as 'I usually work weekdays 9 am to 6 pm', and answers",
+    "no working-hours question, put them in workingHours, not in preferences or commitments. They replace the saved",
+    "hours, so add workingHours only when the message gives the whole usual week, not a change to one day.",
     "When the user has no fixed date, suggest a realistic target date;",
     "when the user does not know how long a task takes, suggest a realistic estimate in minutes.",
     "Add a preference only when the user plainly states how they like to work from now on. When the user describes",

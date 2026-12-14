@@ -51,6 +51,8 @@ interface Decision {
   heading: string;
   value: string;
   accept: (messageId: string) => Promise<SendMessageResult>;
+  // The decline button names what it asks for instead (#108).
+  anotherLabel: "Another date" | "Another estimate" | "Another time";
   another: (messageId: string) => Promise<SendMessageResult>;
 }
 
@@ -61,7 +63,8 @@ interface Option {
 
 // Answers at the end of the chat (DESIGN.md section 10): first for the latest reply, then for questions left
 // open from earlier replies or days (#22). Proposals that change the plan are decision cards with Accept and
-// Another time: a target date, an effort estimate (labeled Estimate) and a time block. Other questions list
+// Another date, Another estimate or Another time: a target date, an effort estimate (labeled Estimate) and a
+// time block. Other questions list
 // likely answers, numbered across both groups, ending with "Type my own answer". Typing always works too.
 export function QuestionAnswers({
   questions,
@@ -106,19 +109,23 @@ export function QuestionAnswers({
     });
   }
 
-  const questionDecision = (question: AskedQuestion & { proposed: string }): Decision => ({
-    key: question.id,
-    label: question.topic === "effort" ? "Estimate" : "Suggestion",
-    heading:
-      question.topic === "effort"
-        ? `Time needed for “${question.taskTitle}”`
-        : `Target date for “${question.taskTitle}”`,
-    value: question.proposed,
-    accept: (messageId) =>
-      answerQuestion({ label: `Accept ${question.proposed}`, messageId, questionId: question.id, reply: "agrees" }),
-    another: (messageId) =>
-      answerQuestion({ label: "Another time", messageId, questionId: question.id, reply: "declines" }),
-  });
+  const questionDecision = (question: AskedQuestion & { proposed: string }): Decision => {
+    const anotherLabel = question.topic === "effort" ? "Another estimate" : "Another date";
+    return {
+      key: question.id,
+      label: question.topic === "effort" ? "Estimate" : "Suggestion",
+      heading:
+        question.topic === "effort"
+          ? `Time needed for “${question.taskTitle}”`
+          : `Target date for “${question.taskTitle}”`,
+      value: question.proposed,
+      accept: (messageId) =>
+        answerQuestion({ label: `Accept ${question.proposed}`, messageId, questionId: question.id, reply: "agrees" }),
+      anotherLabel,
+      another: (messageId) =>
+        answerQuestion({ label: anotherLabel, messageId, questionId: question.id, reply: "declines" }),
+    };
+  };
   const questionDecisions = (asked: AskedQuestion[]) =>
     asked.flatMap((question) =>
       question.proposed === undefined ? [] : [questionDecision({ ...question, proposed: question.proposed })],
@@ -141,6 +148,7 @@ export function QuestionAnswers({
           start: block.start,
           reply: "accept",
         }),
+      anotherLabel: "Another time",
       another: (messageId) =>
         answerBlock({ label: "Another time", messageId, blockId: block.id, start: block.start, reply: "another-time" }),
     })),
@@ -293,7 +301,7 @@ export function QuestionAnswers({
           onClick={() => run(`${decision.key}:another`, decision.another)}
           className={SECONDARY}
         >
-          Another time
+          {decision.anotherLabel}
         </button>
       </div>
     </section>
