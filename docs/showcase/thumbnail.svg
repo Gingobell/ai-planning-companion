@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <defs>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="8" stdDeviation="14" flood-color="#1C2321" flood-opacity="0.12"/></filter>
+  </defs>
+  <rect width="1280" height="720" fill="#F6F8F7"/>
+  <circle cx="1120" cy="90" r="260" fill="#E4F1EC"/>
+  <circle cx="1210" cy="690" r="160" fill="#E4F1EC"/>
+
+  <!-- logo -->
+  <rect x="88" y="96" width="72" height="72" rx="18" fill="#1F7A63"/>
+  <g transform="translate(100 108) scale(2)" color="#FFFFFF" fill="none">
+    <circle cx="5" cy="18" r="2.5" fill="currentColor"/>
+    <circle cx="19" cy="6" r="2.5" fill="currentColor"/>
+    <path d="M7 16.5C10.5 8.5 13.5 15.5 17 7.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+  </g>
+
+  <g font-family="-apple-system, 'SF Pro Display', 'Helvetica Neue', Arial, sans-serif" fill="#1C2321">
+    <text x="88" y="270" font-size="68" font-weight="700">AI Planning</text>
+    <text x="88" y="348" font-size="68" font-weight="700">Companion</text>
+    <text x="88" y="418" font-size="28" fill="#4A5552">Plan your week from one sentence.</text>
+    <text x="88" y="456" font-size="28" fill="#4A5552">It asks what matters, proposes real time</text>
+    <text x="88" y="494" font-size="28" fill="#4A5552">blocks, and checks in when you agreed.</text>
+    <text x="88" y="630" font-size="22" font-weight="600" fill="#1F7A63">ai-planning-companion.vercel.app</text>
+    <text x="88" y="664" font-size="20" fill="#6B7672">Jingyi Fu · Sihui Lyu · CS6983</text>
+  </g>
+
+  <!-- chat card -->
+  <g font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif" filter="url(#sh)">
+    <rect x="700" y="120" width="480" height="480" rx="28" fill="#FFFFFF"/>
+  </g>
+  <g font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif">
+    <!-- user bubble -->
+    <rect x="820" y="160" width="320" height="76" rx="20" fill="#1F7A63"/>
+    <text x="842" y="193" font-size="19" fill="#FFFFFF">Lab 5 is due Thursday,</text>
+    <text x="842" y="220" font-size="19" fill="#FFFFFF">about 3 hours of work.</text>
+    <!-- assistant -->
+    <circle cx="756" cy="282" r="20" fill="#E4F1EC"/>
+    <g transform="translate(744 270)" fill="none" color="#1F7A63">
+      <circle cx="5" cy="18" r="2.5" fill="currentColor" transform="scale(1)"/>
+    </g>
+    <g transform="translate(744 270) scale(1)" fill="none" color="#1F7A63">
+      <circle cx="3.3" cy="16.5" r="2" fill="currentColor"/>
+      <circle cx="20.7" cy="7.5" r="2" fill="currentColor"/>
+      <path d="M5.5 15C9.5 6.5 14 16 18.5 9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    </g>
+    <rect x="788" y="258" width="352" height="76" rx="20" fill="#EEF2F0"/>
+    <text x="810" y="291" font-size="19" fill="#1C2321">Saved. Here is a free slot</text>
+    <text x="810" y="318" font-size="19" fill="#1C2321">before the deadline:</text>
+    <!-- proposed block -->
+    <rect x="788" y="352" width="352" height="150" rx="18" fill="#E4F1EC" stroke="#CFE5DC" stroke-width="2"/>
+    <rect x="788" y="352" width="8" height="150" rx="4" fill="#1F7A63"/>
+    <text x="816" y="388" font-size="16" font-weight="600" fill="#145443" letter-spacing="1">PROPOSED BLOCK</text>
+    <text x="816" y="424" font-size="26" font-weight="700" fill="#1C2321">Tue, Dec 15 · 9:00–10:30</text>
+    <text x="816" y="456" font-size="18" fill="#145443">Lab 5 · due Thu 11:59 PM</text>
+    <rect x="816" y="472" width="0" height="0"/>
+    <rect x="788" y="520" width="170" height="52" rx="14" fill="#1F7A63"/>
+    <text x="873" y="553" font-size="20" font-weight="600" fill="#FFFFFF" text-anchor="middle">Accept</text>
+    <rect x="970" y="520" width="170" height="52" rx="14" fill="#FFFFFF" stroke="#CFE5DC" stroke-width="2"/>
+    <text x="1055" y="553" font-size="20" font-weight="600" fill="#145443" text-anchor="middle">Another time</text>
+  </g>
+</svg>
