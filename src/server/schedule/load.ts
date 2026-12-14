@@ -28,6 +28,7 @@ export async function loadSchedule(repos: ScopedRepositories, range: TimeInterva
       id: commitment.id,
       kind: "fixed",
       title: commitment.title ?? "Busy",
+      version: commitment.version,
       start: commitment.start,
       end: commitment.end,
     })),
