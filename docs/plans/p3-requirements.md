@@ -58,17 +58,17 @@ Status values: **Done**, **Configured** (set up, real usage evidence still neede
 
 | Requirement | Status | Evidence or next step |
 | --- | --- | --- |
-| At least 2 sprints, each with planning and a retrospective | Partial | Sprint 1 (November 24 to 30) and Sprint 2 (December 1 to 10) planned with dates, goals and owners in [p3-sprints.md](p3-sprints.md), as GitHub milestones and in the [project board](https://github.com/users/Gingobell/projects/2). Retrospectives for both sprints still to be written in `docs/sprints/` |
+| At least 2 sprints, each with planning and a retrospective | Partial | Sprint 1 (November 24 to 30) and Sprint 2 (December 1 to 10) planned with dates, goals and owners in [p3-sprints.md](p3-sprints.md), as GitHub milestones and in the [project board](https://github.com/users/Gingobell/projects/2). Planning notes and retrospectives in [Sprint 1](../sprints/sprint-1/) and [Sprint 2](../sprints/sprint-2/) are reconstructed from these plans, the milestones, PRs and standups, since no meeting notes were recorded and no issue estimates exist. Partial until notes from real meetings exist |
 | GitHub Issues with acceptance criteria as testable specs; a branch per issue; PR reviews with C.L.E.A.R. | Done | Issues #2 to #44 and #52 from the feature template, later ones such as #79, #95 and #103 to #108 from acceptance and reviews; one branch per issue; partner C.L.E.A.R. reviews on the feature PRs from #47 on (see the writer/reviewer row) and an AI C.L.E.A.R. review on every PR since #88 |
-| At least 3 async standups per sprint per partner (12 entries for 2 sprints) | Partial | Both partners post standups in the team Slack channel; copy them into `docs/sprints/` before submission and check each partner has three per sprint. Record real activity only |
+| At least 3 async standups per sprint per partner (12 entries for 2 sprints) | Done | Copied from Slack: [Sprint 1](../sprints/sprint-1/standups.md) (Jingyi 4, Sihui 5), [Sprint 2 and release week](../sprints/sprint-2/standups.md) (Sprint 2: Jingyi 3, Sihui 6; release week: 1 each) |
 
 ## Documentation and demo
 
 | Requirement | Status | Evidence or next step |
 | --- | --- | --- |
 | Clear README with a Mermaid architecture diagram | Done | Architecture diagram in the [README](../../README.md) (#29), with reminder delivery (#23) and the Mac companion (#39) drawn as built |
-| Pair-written technical blog post (Medium, dev.to or similar) | Not started | |
-| 5 to 10 minute demo video covering the app and the Claude Code workflow | Not started | |
-| Individual 500-word reflection per partner | Not started | Each partner writes their own |
-| Showcase form (project name, URLs, thumbnail, video, blog) | Not started | Form link not received yet |
+| Pair-written technical blog post (Medium, dev.to or similar) | Done | Published on DEV.to under both names; link in the Project 3 Deliverables document |
+| 5 to 10 minute demo video covering the app and the Claude Code workflow | Partial | Part 1 (4:12) recorded by Jingyi; Part 2, the combined cut and the upload still to do |
+| Individual 500-word reflection per partner | Done | Both written in the Project 3 Deliverables document |
+| Showcase form (project name, URLs, thumbnail, video, blog) | Not started | Form link is in the Project 3 Deliverables document; needs the video and thumbnail before submitting |
 | Repository with full Claude and MCP configuration; public production app; all-green pipeline | Done | Claude configuration in `.claude/` (settings, hooks, skills, agents) and the Playwright MCP server in `.mcp.json`; public app at https://ai-planning-companion.vercel.app; all eight pipeline stages green on `main` |
