@@ -18,7 +18,7 @@ Status values: **Done**, **Configured** (set up, real usage evidence still neede
 
 | Requirement | Status | Evidence or next step |
 | --- | --- | --- |
-| Polished, production-ready app solving a real problem; publicly deployed | Partial | Deployed at https://ai-planning-companion.vercel.app; product defined in [PRD](../product/PRD.md). Acceptance round 1 (#35) on production: 6 pass, 5 fail, 4 blocked; the failures are issues #104 to #108, with fixes in #103 and #111 to #114. Round 2 runs in release week |
+| Polished, production-ready app solving a real problem; publicly deployed | Partial | Deployed at https://ai-planning-companion.vercel.app; product defined in [PRD](../product/PRD.md). Acceptance round 1 (#35) on production: 6 pass, 5 fail, 4 blocked; the failures are issues #104 to #108, with fixes in #103 and #111 to #118. [Round 2](../acceptance/round-2.md) on December 13: 14 pass, 2 fail |
 | 2+ user roles or distinct feature areas | Done | Four distinct feature areas (PRD Section 5), all built: chat with the Mac companion, Today and Week, Goals and tasks, Preferences and reminders. Multiple user roles are not planned |
 | Next.js full stack | Done | App Router pages for chat, Today, Week, Goals and Preferences plus sign-in and sign-up in `src/app/`; server actions in `src/server/` for chat, editing, goals, preferences and reminders; the auth API route in `src/app/api/auth/` |
 | Database (PostgreSQL recommended) | Done | Neon PostgreSQL with a Drizzle schema, migrations and repositories ([#6](https://github.com/Gingobell/ai-planning-companion/issues/6), PR #49) |
