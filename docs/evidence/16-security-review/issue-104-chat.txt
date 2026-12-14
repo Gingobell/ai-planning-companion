@@ -1,0 +1,50 @@
+Real run of the security-reviewer instructions on issue #104, chat side (#41, course security gate 3)
+
+Date: 2026-12-08
+Target: branch feat/chat-commitments (fixed commitments stated in chat), before its commits and pull request,
+against origin/main at bdd1658, on the uncommitted working tree
+How: this session was opened outside the repository, so .claude/agents/ was not loaded as a named sub-agent. A
+read-only general-purpose sub-agent was told to read .claude/agents/security-reviewer.md and follow it exactly,
+on git diff plus the new untracked files. npm audit was not run because package.json and the lockfile did not
+change. The report below is condensed from its output; the verdict and the checked areas are unchanged.
+
+== Report ==
+
+Verdict: no findings.
+
+Checked:
+- A01 access control: the chat action gets repos and the user id from getCurrentUser() only, and the new code
+  calls only repos.fixedCommitments.save and list, which are bound to the session's user (save asserts the owner
+  and updates match user id and id). No user id comes from the request.
+- Ids and retries: commitment ids are <message>:commitment:<n>, and message ids must be UUIDs (action-input.ts).
+  The user's message is saved under that id first, so a message id another user owns stops the flow before any
+  commitment is saved. Inserts at version 0 do nothing on conflict: another user's row with the same id gives
+  not-found and the flow stops with save-failed, and this user's own row from an earlier attempt is kept as it
+  is, so a retry never duplicates or overwrites a record. At most 10 ids exist per message, and fromMessage
+  reads back only ids with two parts after the message id.
+- A03 injection and model output: model output passes zod first (title at most MAX_TEXT_LENGTH characters,
+  localDate YYYY-MM-DD, start and end HH:MM), then statedCommitments: a real local date and time (overflow
+  rejected, so 24:00 or February 30 are dropped), at most ten years ahead, end after start on the same day, not
+  ended yet, at most 10 per message, title trimmed and cut to MAX_TEXT_LENGTH and left out when empty. Data
+  access stays in Drizzle; titles render as text nodes and there is no dangerouslySetInnerHTML. The prompt holds
+  only the user's own text, so wording in it can only affect that user's own records, within the rules above.
+- A04 insecure design: commitments are saved before planning, and the same list is used for checkProposedBlock
+  and nextSchedulingSteps, with no write in between. commitmentsSaved is read back from the saved records, so the
+  reply never reports a save that did not happen.
+- A02, A05, A06, A09: no secrets in the source or tests; nothing new sent to the client; no change to .claude/,
+  .github/, .mcp.json, package.json or the lockfile; no new logging (generateValidated logs field paths and issue
+  codes only).
+- A07, A08, A10: no new routes or actions, no migration (fixed_commitments already exists), no server-side fetch.
+
+Noted, not findings: a commitment has no statedByUser flag like a deadline, so a model misreading of the
+user's message is saved as a fact. There is not yet a way in the app to remove a fixed commitment, so a wrong
+one keeps time blocks off that slot until the commitment editing side of #104 lands. Both affect only the
+user's own plan and are reliability, not security.
+
+Not checked: how the live Gemini model treats tentative or adversarial wording, which is model quality; Vercel
+and Neon settings. The reviewer did not run the tests.
+
+== Outcome ==
+
+No fixes needed. After the review, the extraction prompt was told to leave out a commitment the user is not sure
+of, which narrows the first note; the second waits for the commitment form on Today and Week.

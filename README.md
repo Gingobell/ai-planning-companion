@@ -1,122 +1,181 @@
 # AI Planning Companion
 
-A planning assistant you talk to instead of filling in forms. Tell it about a goal or task in a sentence, and it asks what it needs to know, turns the task into a concrete time block, checks in on your progress and adapts future plans to what you tell it.
+**[Open the app](https://ai-planning-companion.vercel.app) · [PRD](docs/product/PRD.md) · [Project 3 evidence](#project-3-evidence) · [Architecture](#architecture) · [Run locally](#getting-started)**
+
+AI Planning Companion helps students turn a list of deadlines into a weekly schedule they can follow. Describe your goals, coursework and existing commitments in chat. The planner breaks goals into steps and suggests work sessions that fit around your classes and other plans. **You decide what goes on your calendar.**
 
 Built by Jingyi Fu and Sihui Lyu for CS6983 Project 3.
 
-## Status
+## How it works
 
-Live app: https://ai-planning-companion.vercel.app
+> “I have a design review on Monday. I need an hour to finish my slides and 30 minutes to rehearse. I want both done by Sunday evening.”
 
-Project 3 is being built in stages. Homework 4 is the first stage and is complete: the time block recommendation rules. Sprint 1 starts on November 24. The app shell is in place: run `npm run dev` and open http://localhost:3000 to see the sidebar with Chat, Today, Week, Goals & tasks and Preferences. Chat works: tell it a goal or task in a sentence and it saves it, then asks for the deadline of any task without one (at most two questions at a time). Pick a numbered answer under the question (or press its number key) or just type. A question you have not answered yet stays at the end of the chat under "Still waiting for your answer", also on a new day and after a check-in. If the assistant or a save fails, the message says so and Try again sends the same answer again without saving anything twice. If there is no fixed date, it suggests a target date on a card; Accept saves it, Another time lets you give your own date. Once a task has a deadline, it asks how long the task takes (or offers its own estimate, marked Estimate, for you to accept) and, the first time, when you usually work. Then it proposes a specific time block on a card, such as Tue, Dec 1, 10:00 AM to 12:00 PM: Accept books it if the time is still free (otherwise it says why and proposes the next free slot), Another time offers the next free slot. If the task does not fit before its deadline, the assistant says why (the deadline has passed, or how long the task needs against the longest free time in your working hours) and never moves the deadline: it offers the longest free stretch of at least 30 minutes as a shorter session on a card, and suggests adding working hours or setting a new date yourself. A task without a deadline is never scheduled. Tell it about a goal, such as "I want to land a summer internship", or ask it to break down one of your goals, and it suggests up to five concrete steps under that goal, each with its own estimate (said as its estimate, not yours). Steps are suggestions: they get no questions or time blocks until you accept them, and you accept, rename or reject (delete) each one on the Goals page. Say you are stuck on one of your tasks, such as "I'm stuck on my resume", and it first asks only what makes it hard. Your answer may bring one smaller first step under that task, again a suggestion with its own estimate that you accept or reject on the Goals page; the task is marked blocked only when you say something outside your control holds it up, such as waiting on someone, and you can change that on the Goals page. Tell it how you like to work, such as "I do interview practice best in the evening, 18:00 to 21:00", and it remembers that; later tasks of that kind are proposed in that window when one is free before the deadline, and otherwise it says the preferred hours could not be met. Mention something like "I slept badly" and it asks whether that is just today or keeps happening, with a concrete suggestion: Just today is noted until the day ends and changes no plan, From now on saves the suggestion as a preference. Preferences you correct or remove on the Preferences page are never used again. Today lists the day's time blocks and fixed commitments with a line for now; Week shows seven days as a grid on wide screens and as day lists on narrow ones, with Previous and Next week. Proposed blocks are marked Proposed and fixed commitments Fixed. Add a fixed commitment, such as a seminar from 14:00 to 16:00, with Add a fixed commitment on Today or Week, and remove it with its Edit; no block is proposed over it. Each accepted block has Edit: move it to another date and start time (same length) or remove it; the change is saved at once and shown at the top of the page with Undo for the latest edit. Changing a task's title, category, deadline, priority, estimate or goal works the same way on the server and appears with the Goals page. Goals & tasks lists each goal with its steps and how many are done: accept or reject a suggested step, report Some progress, Blocked or Done, rename a step, change its category or correct its state, see each deadline (Due, or Target date when you agreed on it), change a goal's category, and mark a goal reached when you decide it is; completed and canceled goals are kept below. An edit that would clash (an overlap, a time already past, a block after its deadline) is not saved, and the app says why; moving a block never moves the deadline. You can also change the plan in chat, such as "move tomorrow's lab session to 7 pm" or "Lab 5 is now due Friday": one change you state exactly is saved at once, the reply says what changed and Undo sits under it. Changes to more than one block, or changes where the assistant picks the new time ("move it to sometime tomorrow"), are shown as a list on a card and saved only when you press Apply changes; Keep as is leaves the plan as it was. Clashes are explained in the reply and not saved, and every change shows on Today and Week. While the app is open, daily check-ins and reminders for tasks you chose appear at their time as browser notifications (after you press Turn on) and in a Reminders box at the top of the page; reminders that came due while the app was closed are listed there without a notification. A check-in also appears in the chat, listing today's time blocks and asking how it is going; your next message that day counts as your answer (an update on your progress is not saved as a new task), and an unanswered check-in brings no follow-up. The other pages are placeholders until their features are built.
+The planner checks your working hours and commitments, asking for any missing details. In this example, you accept two suggestions for Saturday morning. Both sessions appear in **Week** and in **Today** on Saturday.
 
-## Project 3 plan
-
-**Features.** Six user stories, all in the first release: capture and organize goals and tasks in a sentence (US-01), build a realistic time-blocked plan (US-02), break large goals into steps and track progress (US-03), reminders and daily check-ins (US-04), remember confirmed preferences (US-05), and open the assistant with a Mac keyboard shortcut (US-06).
-
-**Who does what.**
-- Jingyi Fu: data model, database, accounts and hosting; chat with Gemini; capture, clarification and scheduling; direct editing; deploy stages in CI.
-- Sihui Lyu: progress, reminder and preference rules with their pages; today and week views; running reminders and check-ins; the Mac companion; Playwright and acceptance testing; CI check stages and security gates; the Playwright MCP server.
-- Both: skills, sprints, standups, reviews of each other's pull requests, blog post and demo video.
-
-**When.** Sprint 1 runs November 24 to 30, Sprint 2 December 1 to 10, and release week December 10 to 13. We submit by December 13; the course deadline is December 15.
-
-**Read next.**
-
-| To learn | Read |
+| Saturday | Task |
 | --- | --- |
-| What the product does and its acceptance criteria | [docs/product/PRD.md](docs/product/PRD.md) |
-| Who owns each area and deliverable, and the boundaries between them | [docs/plans/p3-work-split.md](docs/plans/p3-work-split.md) |
-| Sprint dates and goals for each partner | [docs/plans/p3-sprints.md](docs/plans/p3-sprints.md) |
-| Course requirements and their status | [docs/plans/p3-requirements.md](docs/plans/p3-requirements.md) |
-| UI style and design rules | [DESIGN.md](DESIGN.md) |
-| Stack, architecture, conventions and the rule file index for AI agents | [CLAUDE.md](CLAUDE.md) |
+| 10:00 to 11:00 am | Finish my slides |
+| 11:00 to 11:30 am | Rehearse |
+
+If a meeting comes up, move rehearsal in chat or on the calendar. The Sunday deadline stays the same. If the full session no longer fits, the planner explains the conflict and can suggest a shorter one.
+
+## Core features
+
+The four areas share the same tasks, schedule and preferences.
+
+| Area | What you can do |
+| --- | --- |
+| Chat and Mac companion | Capture a task, describe a one-time commitment with a date and times, or revise a plan in conversation. The optional [Mac companion](desktop/README.md) opens the same chat with `Cmd+Shift+Space`. |
+| Today and Week | See accepted sessions alongside fixed commitments, add or remove a fixed commitment, move a session and report progress. [View an example week](docs/evidence/22-today-week/week-wide-moved.png). |
+| Goals and tasks | Break a goal into steps, review estimates in chat, then edit, accept or reject suggestions on the Goals page. Tasks can stay undated until you provide or accept a deadline. |
+| Preferences and reminders | Save preferred working hours, correct remembered preferences and set check-in times. While the app is open, it checks for reminders and check-ins once a minute. |
+
+## Project 3 evidence
+
+| Area | Where to look |
+| --- | --- |
+| Application quality | [Six user stories](docs/product/PRD.md) · [Interface design](DESIGN.md) · [Acceptance scenarios](docs/acceptance/scenarios.md) · [Acceptance results](docs/acceptance/) |
+| Claude Code mastery | [Development workflow](#built-with-claude-code) · [CLAUDE.md history](https://github.com/Gingobell/ai-planning-companion/commits/main/CLAUDE.md) · [Usage records](docs/evidence/) |
+| Testing and TDD | [Test strategy and coverage](#testing) · [TDD protocol](docs/engineering/tdd-workflow.md) · [Playwright tests](e2e/signed-out.spec.ts) |
+| CI/CD and production | [GitHub Actions runs](https://github.com/Gingobell/ai-planning-companion/actions) · [Deployments](https://github.com/Gingobell/ai-planning-companion/actions/workflows/deploy.yml) · [Security gates](#cicd-and-security) |
+| Pair process | [Sprint plans](docs/plans/p3-sprints.md) · [Work split](docs/plans/p3-work-split.md) · [Peer reviews](#team-process) |
+| Documentation | [Product walkthrough](#how-it-works) · [Core features](#core-features) · [Architecture diagram](#architecture) · [Local setup](#getting-started) |
 
 ## Architecture
 
+**Gemini interprets requests. The application decides which changes are valid.** For example, “move it to the evening” gives the planner room to suggest a time. “Move it to 7 pm” fixes the time. If seven is unavailable, the planner explains the conflict instead of silently moving the session to eight.
+
 ```mermaid
 flowchart TB
-  user([User])
-
-  subgraph clients[Clients]
-    web["Web app in the browser<br/>Chat, Today, Week, Goals, Preferences"]
-    mac["Mac companion, Electron, in desktop/<br/>shortcut opens a small window<br/>with the web chat"]
-  end
-
-  subgraph vercel["Next.js app on Vercel"]
-    proxy["Sign-in check<br/>src/proxy.ts"]
-    pages["Pages and components<br/>src/app, src/components"]
-    actions["Server actions<br/>src/server: chat, editing, goals, preferences<br/>every input checked with zod"]
-    session["getCurrentUser()<br/>repositories bound to the signed-in user"]
-    domain["Domain rules, pure TypeScript<br/>src/domain: capture, clarification,<br/>scheduling, editing, progress,<br/>preferences, reminders"]
-    llm["LanguageModel adapter<br/>src/llm, answers checked with zod"]
-    data["Data layer, Drizzle<br/>src/data/postgres"]
-    authApi["Auth API route<br/>src/app/api/auth"]
-    runner["Reminder and check-in delivery<br/>src/server/reminders, run every minute<br/>while the app is open"]
-  end
-
-  gemini[("Google Gemini API")]
-  neon[("Neon Postgres<br/>app tables")]
-  neonAuth[("Neon Auth<br/>users in the neon_auth schema")]
-
-  user --> web
-  user --> mac
-  mac -- loads --> web
-  web --> proxy --> pages
-  web -- sign in --> authApi --> neonAuth
-  pages --> actions
-  actions --> domain
-  actions --> session --> data --> neon
-  actions --> llm --> gemini
-  web -- every minute --> runner
-  runner --> domain
-  runner -- words check-ins --> llm
-  runner -- check-ins in chat --> data
-  neonAuth --- neon
+  mac["Mac companion · Electron"] -->|opens| web["Web app · Next.js and React"]
+  web -->|sign in| auth["Neon Auth"]
+  web -->|chat, edits and reminders| actions["Server actions on Vercel"]
+  actions --> rules["Planning rules · TypeScript"]
+  actions <--> model["Language model adapter · Zod"]
+  model <--> gemini["Gemini"]
+  actions --> session["User-scoped repositories"]
+  session --> db[("Neon Postgres · Drizzle")]
 ```
 
-- A chat message goes from the web app to a server action, which asks Gemini through the adapter to read it, passes what Gemini proposes through the domain rules, and saves the result through the data layer. Gemini only proposes; the rules decide what is saved.
-- The domain rules never call out to the database, the model or the framework, so arrows only point into them.
-- Every read and write goes through `getCurrentUser()`, whose repositories only reach the signed-in user's records.
-- Reminders and check-ins run while the app is open: every minute the open page asks the server for what is due, and a delivered check-in is saved as a message in today's chat. Each preview deploy gets its own Neon database branch; production deploys from `main`.
+The web app uses Next.js 16, React 19, strict TypeScript and Tailwind CSS v4. The [chat service](src/server/chat/capture-message.ts) checks model output against a schema before applying the [planning rules](src/domain/). Those rules run independently of Gemini and the database. Chat and calendar edits use the same conflict checks. The [session layer](src/server/session.ts) restricts data access to the signed-in user.
 
-## Homework 4
+<details>
+<summary>What the app sends to Gemini</summary>
 
-Homework 4 builds the scheduling core of the product: **time block recommendation** ([src/domain/scheduling/recommend-time-block.ts](src/domain/scheduling/recommend-time-block.ts)). Given a task with a deadline, the user's availability and existing commitments, it finds the earliest time block that fits, or explains why none does. Every later feature that schedules work relies on it.
+The app uses the Gemini API free tier. Google may use submitted content to improve its products.
 
-It was built with Claude Code using Explore, Plan, Implement, Commit and strict test-driven development:
+- **Interpreting a request:** the message, local time and time zone, open questions and related task titles, confirmed preferences, active goal titles, up to 30 scheduled blocks with times and up to 30 open tasks with deadlines.
+- **Writing a reply:** structured facts such as saved items, proposals, questions and reasons a requested change could not be made.
+- **Writing a check-in:** the titles and times of today’s scheduled tasks.
 
-- Claude Code setup: [CLAUDE.md](CLAUDE.md) and [.claude/settings.json](.claude/settings.json), with the original `/init` output in [docs/evidence/01-init/](docs/evidence/01-init/)
-- Plan: [docs/plans/time-block-recommendation.md](docs/plans/time-block-recommendation.md)
-- Red, green and refactor commits: `git log --oneline`, with test runs recorded in [docs/evidence/03-tdd/log.txt](docs/evidence/03-tdd/log.txt)
+See the [model adapter](src/llm/) and [architecture decisions](CLAUDE.md#architecture-decisions).
+
+</details>
+
+## Built with Claude Code
+
+We used Claude Code to explore product requirements, write tests and implement features in parallel. Shared instructions kept both sessions aligned on planning rules. We reviewed each other’s changes and used what we learned to improve our [review skill](docs/evidence/11-skills/clear-review.txt).
+
+| Practice | Configuration and evidence |
+| --- | --- |
+| Shared context | [CLAUDE.md](CLAUDE.md) imports the PRD and TDD protocol. Compare the [initial setup](docs/evidence/01-init/) with the [auto-memory examples](docs/evidence/12-memory/). |
+| Custom skills | [clear-review](.claude/skills/clear-review/SKILL.md) and [tdd-cycle](.claude/skills/tdd-cycle/SKILL.md) both reached v2. See [how each evolved](docs/evidence/11-skills/). |
+| Hooks | [PreToolUse, PostToolUse and Stop](.claude/settings.json) check parallel work before a push, lint edits and run tests. [Scripts](.claude/hooks/) · [Run log](docs/evidence/04-hooks/log.txt) |
+| Browser testing | The [simulated user](.claude/agents/simulated-user.md) uses [Playwright MCP](.mcp.json) to exercise the deployed app. [Agent output](docs/evidence/15-acceptance-agent/) |
+| Security review | The [security reviewer](.claude/agents/security-reviewer.md) checks changes against [OWASP risks](CLAUDE.md#security-owasp-top-10-awareness). [Review reports](docs/evidence/16-security-review/) |
+
+## Testing
+
+**Web coverage measured December 9, 2026:** 97% of lines and 89% of branches. Each [CI run](https://github.com/Gingobell/ai-planning-companion/actions/workflows/ci.yml) reports its own measurements.
+
+| Layer | Behavior under test |
+| --- | --- |
+| Unit | [Vitest scheduling tests](src/domain/scheduling/recommend-time-block.test.ts) cover missing deadlines, availability and conflicting commitments. |
+| Integration | [Chat actions](src/server/chat/actions.test.ts) and [repository tests](src/data/postgres/repositories.test.ts) exercise persistence and account isolation with PGlite. |
+| End to end | [Playwright in CI](e2e/signed-out.spec.ts) checks redirects and sign-in controls. [Production acceptance tests](docs/acceptance/) cover signed-in interactions with the live model. |
+
+**Three documented red-green-refactor cycles** cover [time block recommendations](docs/evidence/03-tdd/log.txt), [database persistence](docs/evidence/05-database/log.txt) and [task progress](docs/evidence/06-progress/log.txt).
+
+**Follow the scheduling example.** The scheduler needs a deadline before it can recommend a session. Trace the [failing test](https://github.com/Gingobell/ai-planning-companion/commit/5e23334a9a98692933b8c4851292e2176086af5e), [first passing implementation](https://github.com/Gingobell/ai-planning-companion/commit/760ef07332a342bd3047a24a0cee8bea9e0d708f) and [subsequent refactor](https://github.com/Gingobell/ai-planning-companion/commit/e6352c35895866034818671fb7c2b2a021cf5876) alongside the [test log](docs/evidence/03-tdd/log.txt).
+
+Additional test-first records cover [capture](docs/evidence/09-capture/), [clarification](docs/evidence/10-clarification/), [reminders](docs/evidence/07-reminders/) and [preferences](docs/evidence/14-preferences/).
+
+## CI/CD and security
+
+The eight pipeline stages run across pull requests and the main branch. Production deployment requires a successful CI run on the same commit.
+
+| Trigger | Pipeline stages |
+| --- | --- |
+| Pull request or push to `main` | [CI](.github/workflows/ci.yml) runs lint and formatting, type checks, unit and integration tests with coverage, Playwright and security scans. |
+| Pull request | [Claude review](.github/workflows/ai-review.yml) posts a C.L.E.A.R. comment when a PR opens or leaves draft. [Preview checks](.github/workflows/deploy.yml) verify the Vercel deployment backed by a separate Neon branch. |
+| Successful CI on `main` | [GitHub Actions](.github/workflows/deploy.yml) deploys the tested commit to production on Vercel. |
+
+Four security gates cover [secret detection before commit](.githooks/pre-commit), dependency scanning with `npm audit`, [security agent reviews](docs/evidence/16-security-review/) and the [security criteria in our Definition of Done](docs/engineering/definition-of-done.md). CI also scans the Git history with Gitleaks.
+
+## Team process
+
+We planned [two sprints](docs/plans/p3-sprints.md), shared async standups and reviewed each other’s changes. The [work split](docs/plans/p3-work-split.md) connects each area to its owner.
+
+| Contributor | Primary areas |
+| --- | --- |
+| Jingyi Fu | Chat, scheduling, data access and deployment |
+| Sihui Lyu | Calendar, progress tracking, reminders, Mac companion and browser testing |
+
+- **Parallel work.** The [Goals page](https://github.com/Gingobell/ai-planning-companion/pull/81) and [Today and Week views](https://github.com/Gingobell/ai-planning-companion/pull/83) were built concurrently in separate Git worktrees.
+- **From issue to review.** Compare the [chat editing acceptance criteria](https://github.com/Gingobell/ai-planning-companion/issues/17) with the [implementation and review](https://github.com/Gingobell/ai-planning-companion/pull/93).
+- **Writer and reviewer.** [PR #88](https://github.com/Gingobell/ai-planning-companion/pull/88) and [PR #92](https://github.com/Gingobell/ai-planning-companion/pull/92) show [C.L.E.A.R. reviews](CLAUDE.md#code-review-clear) and [AI disclosure](.github/pull_request_template.md) covering the tool, estimated contribution and human review.
+
+[Sprint board](https://github.com/users/Gingobell/projects/2)
 
 ## Getting started
 
+Use Node.js 22 and npm. From the repository root, install dependencies and run the unit and integration tests without a database server or model credentials.
+
 ```bash
-npm install
-npm test            # run the tests
-npm run typecheck
-npm run lint
-npm run dev         # http://localhost:3000
+npm ci
+npm test
 ```
 
-**About the assistant's model.** The assistant uses Google's Gemini API on the free tier, where Google may use what is typed in chat to improve its products. Each request sends only what it needs: the current message, the time zone and the current time, plus the titles of tasks with an open deadline question and of what the message just saved, so the assistant can ask about them, your confirmed preferences, so it can tell which one a new task falls under, the titles of your active goals, so it can suggest steps for one you ask about, and the titles of up to 30 of your open tasks, so it can tell which one you say you are stuck on.
+### Run the web app
 
-Tests need no database, auth service or model key; model calls use a test double. The Playwright tests (`npm run build`, then `npm run test:e2e`) need only placeholder values for `DATABASE_NEON_AUTH_BASE_URL` and `NEON_AUTH_COOKIE_SECRET`, because the sign-in check reads them on every request. To run the app against real ones, copy `.env.example` to `.env.local`, set `DATABASE_URL` and `DATABASE_URL_UNPOOLED` to a Neon development branch, set `DATABASE_NEON_AUTH_BASE_URL` to that branch's Auth URL (Neon Console, Auth settings) and `NEON_AUTH_COOKIE_SECRET` to the output of `openssl rand -base64 32`, set `GEMINI_API_KEY` to a key from https://aistudio.google.com/apikey created in a Google Cloud project without billing (free tier), then run `npm run db:migrate`. Every page except `/sign-in` and `/sign-up` asks you to sign in.
+1. Copy [`.env.example`](.env.example) to `.env.local`.
+2. Set `DATABASE_URL` and `DATABASE_URL_UNPOOLED` for a Neon development branch.
+3. Set `DATABASE_NEON_AUTH_BASE_URL` to that branch’s Neon Auth URL. Generate `NEON_AUTH_COOKIE_SECRET` with `openssl rand -base64 32`.
+4. Set `GEMINI_API_KEY` with a key from [Google AI Studio](https://aistudio.google.com/apikey).
+5. Run the following commands and open [localhost:3000](http://localhost:3000).
 
-### Secret scan before every commit
+```bash
+npm run db:migrate
+npm run dev
+```
 
-A pre-commit hook runs [Gitleaks](https://github.com/gitleaks/gitleaks) on staged changes and blocks the commit if it finds a secret. Set it up once per clone:
+<details>
+<summary>Local checks and Playwright</summary>
+
+```bash
+npm run lint
+npm run format:check
+npm run typecheck
+npm run test:coverage
+npx playwright install chromium
+npm run build
+npm run test:e2e
+```
+
+For the signed-out tests without service credentials, use the temporary auth settings in the [CI workflow](.github/workflows/ci.yml). The [Mac companion](desktop/README.md) has its own setup and tests.
+
+</details>
+
+<details>
+<summary>Contributor setup and deployment secrets</summary>
+
+Install [Gitleaks](https://github.com/gitleaks/gitleaks) and enable the pre-commit hook once per clone. On macOS with Homebrew, run the following commands.
 
 ```bash
 brew install gitleaks
 git config core.hooksPath .githooks
 ```
 
-If Gitleaks is missing, the hook stops the commit and says how to install it. CI also scans the full history with Gitleaks and runs `npm audit --audit-level=high`.
+The hook blocks a commit if Gitleaks is missing or finds a secret. For GitHub Actions, configure the secret `VERCEL_TOKEN` and either `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`. Set `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` as repository variables. See [workflow configuration](CLAUDE.md#commands).
 
-### Pipeline and deploys
-
-Every pull request runs the checks in CI, waits for its Vercel preview and checks that it loads, and gets one automated C.L.E.A.R. review from Claude Code as a comment. A merge to `main` deploys to production only after every CI job passes; Vercel no longer deploys `main` on its own. The repository needs the secret `VERCEL_TOKEN`, one of the secrets `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`, and the variables `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`; details are under Commands in [CLAUDE.md](CLAUDE.md).
-
-Built with Next.js, TypeScript and Vitest. Stack decisions are recorded in [CLAUDE.md](CLAUDE.md).
+</details>

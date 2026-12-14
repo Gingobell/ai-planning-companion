@@ -230,6 +230,25 @@ export const captureExtractionSchema = z.object({
     )
     .optional()
     .describe("Listed open tasks the user says they are stuck on or cannot start; empty if none"),
+  commitments: z
+    .array(
+      z.object({
+        title: z
+          .string()
+          .max(MAX_TEXT_LENGTH)
+          .describe("What the commitment is, in the user's words, such as 'Seminar'"),
+        localDate: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .describe("The local date, YYYY-MM-DD"),
+        start: hhmm.describe("Local start time, HH:MM"),
+        end: hhmm.describe("Local end time, HH:MM, after start on the same day"),
+      }),
+    )
+    .optional()
+    .describe(
+      "One-time fixed commitments the user states with a date, a start and an end, such as a seminar; empty if none",
+    ),
   preferences: z
     .array(preferenceProposal)
     .optional()
@@ -264,7 +283,9 @@ export function captureSystemPrompt(): string {
   return [
     "You extract goals and tasks from one message a user sends to a planning assistant.",
     "Return every goal or task the message mentions, and nothing the message does not mention.",
-    "A goal is a desired outcome (land an internship); a task is one concrete action (submit lab 5).",
+    "A goal is a desired outcome (land an internship); a task is one concrete action (submit lab 5). Work the user",
+    "will finish by a date they name, such as 'finish my thesis draft by December 20', is a task, and any goal or",
+    "task the message gives a date for keeps that date as its deadline.",
     "Never invent a deadline. Include one only when the message names a date or day; resolve relative",
     "days such as 'Thursday' against the current local date given in the prompt, and set statedByUser",
     "to true only when the user said it. Keep titles in the user's language. Include an estimate only when",
@@ -277,6 +298,10 @@ export function captureSystemPrompt(): string {
     "only, never also to an open question about another task, even when the titles are similar. An answer is",
     "not a new task. An update on work the user already planned, such as progress, something that is hard or a",
     "reply to a check-in, is not a new goal or task either: leave it out of items.",
+    "When the user states a one-time fixed commitment with a date, a start and an end, such as 'a seminar on Tuesday",
+    "December 15 from 2 pm to 4 pm', add it to commitments, not to items, resolving relative days the same way.",
+    "Leave out a commitment without a date or times, one the user is not sure of, and one that repeats, such as a",
+    "class every Tuesday.",
     "When the user has no fixed date, suggest a realistic target date;",
     "when the user does not know how long a task takes, suggest a realistic estimate in minutes.",
     "Add a preference only when the user plainly states how they like to work from now on. When the user describes",

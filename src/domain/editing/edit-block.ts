@@ -11,6 +11,9 @@ export interface BlockContext {
   blocks: TimeBlock[];
   commitments: FixedCommitment[];
   now: string;
+  // Undo may put a block back where it was although it has started, as long as it has not ended: the user moved
+  // it away from there, so the time is not new to them (#107). A new time must always start in the future.
+  restoring?: boolean;
 }
 
 export interface EditBlockInput extends BlockContext {
@@ -34,10 +37,11 @@ export type EditBlockResult =
 const before = (a: string, b: string) => Temporal.Instant.compare(a, b) < 0;
 
 // Why a block cannot sit at this time, or undefined when it can. Undo runs the same check before it restores a
-// block, so a restored block never lands on a time that has been taken or has passed (PRD Section 6).
+// block, so a restored block never lands on a time that has been taken or has ended (PRD Section 6).
 export function blockTimeConflict(block: TimeBlock, context: BlockContext): BlockConflict | undefined {
   if (!before(block.start, block.end)) return { reason: "end-not-after-start" };
-  if (before(block.start, context.now)) return { reason: "in-the-past" };
+  const passed = context.restoring === true ? !before(context.now, block.end) : before(block.start, context.now);
+  if (passed) return { reason: "in-the-past" };
   const deadline = context.task?.deadline?.at;
   if (deadline !== undefined && before(deadline, block.end)) return { reason: "after-deadline", deadline };
   const busy = (other: TimeInterval) => overlaps(other, block);

@@ -981,6 +981,12 @@ describe("captureMessage: learning preferences in chat (#20)", () => {
 
     expect((await repos.openQuestions.list()).map((q) => q.id).sort()).toEqual(["msg-1:condition:0", BLOG_QUESTION]);
   });
+
+  it("L2: gives the model the condition question to ask the user, so it does not repeat the instruction (#106)", () => {
+    expect(replySystemPrompt()).toContain("Is CONDITION just for today, or does it keep happening?");
+    expect(replySystemPrompt()).toContain("If it keeps happening, I can plan this way from now on: PROPOSAL.");
+    expect(replySystemPrompt()).not.toContain("plan by its proposal");
+  });
 });
 
 describe("captureMessage: answering a condition question (#20)", () => {
@@ -1993,5 +1999,107 @@ describe("templateReply and prompts: help when the user feels stuck (#19)", () =
       "You can accept or reject it on the Goals page; nothing changes until you accept it.",
     );
     expect(replySystemPrompt()).toContain("I marked TASK as blocked; you can change that on the Goals page.");
+  });
+});
+
+describe("captureMessage: fixed commitments stated in chat (#104)", () => {
+  // Wednesday, November 25, 2:00 to 4:00 PM in Los Angeles.
+  const seminar = { title: "Seminar", localDate: "2026-11-25", start: "14:00", end: "16:00" };
+  const stated = (value: Record<string, unknown>): GenerateJsonResult => ({
+    kind: "ok",
+    value: { items: [], ...value },
+  });
+  const replyFacts = (requests: { prompt: string }[]): ReplyFacts => JSON.parse(requests[1]?.prompt ?? "{}");
+
+  it("saves a commitment stated in chat as a fixed commitment and tells the reply about it", async () => {
+    const { run, requests } = capture(
+      "I have a fixed seminar on Wednesday from 2 pm to 4 pm.",
+      stated({ commitments: [seminar] }),
+      NO_PHRASING,
+    );
+    const result = await run();
+
+    expect(await repos.fixedCommitments.list()).toEqual([
+      expect.objectContaining({
+        id: "msg-1:commitment:0",
+        title: "Seminar",
+        start: "2026-11-25T22:00:00Z",
+        end: "2026-11-26T00:00:00Z",
+      }),
+    ]);
+    expect(replyFacts(requests).commitmentsSaved).toEqual([
+      { title: "Seminar", when: "Wed, Nov 25, 2:00 PM to 4:00 PM" },
+    ]);
+    const reply = result.kind === "captured" ? result.reply : "";
+    expect(reply).toContain('Saved your fixed commitment "Seminar", Wed, Nov 25, 2:00 PM to 4:00 PM');
+    expect(reply).not.toContain("I did not find a goal or task");
+  });
+
+  it("a retry of a message that stopped before its reply saves the commitment once and reports it again", async () => {
+    // Bob owning the reply's id makes the first reply save fail after the commitment was saved.
+    await bobRepos.messages.save({
+      id: "msg-1:reply",
+      userId: BOB,
+      version: 0,
+      chatDate: "2026-11-24",
+      role: "assistant",
+      text: "Bob's reply",
+      createdAt: NOW,
+    });
+    const text = "I have a seminar Wednesday 2 to 4.";
+    expect(await capture(text, stated({ commitments: [seminar] }), NO_PHRASING).run()).toEqual({ kind: "save-failed" });
+    await bobRepos.messages.remove("msg-1:reply");
+
+    const retry = capture(text, stated({ commitments: [seminar] }), NO_PHRASING);
+    await retry.run();
+    expect(await repos.fixedCommitments.list()).toHaveLength(1);
+    expect(replyFacts(retry.requests).commitmentsSaved).toHaveLength(1);
+  });
+
+  it("a block proposed in the same message is not placed over the commitment", async () => {
+    await setAvailability({ 2: [{ start: "09:00", end: "17:00" }], 3: [{ start: "09:00", end: "17:00" }] });
+    // Today, Tuesday 10:00 to 13:00, so the first free time for the lab starts at 13:00.
+    const meeting = { title: "Team meeting", localDate: "2026-11-24", start: "10:00", end: "13:00" };
+    const labWithEstimate: ExtractedItem = { ...lab, estimate: { minutes: 120, statedByUser: true } };
+    await capture(
+      "Team meeting today 10 to 1. Lab 5 is due Thursday and takes 2 hours.",
+      stated({ items: [labWithEstimate], commitments: [meeting] }),
+      NO_PHRASING,
+    ).run();
+
+    const [block] = await repos.timeBlocks.list();
+    expect(block?.start).toBe("2026-11-24T21:00:00Z");
+  });
+
+  it("tells the extraction model to read one-time commitments and the reply model to confirm them", () => {
+    expect(captureSystemPrompt()).toContain("add it to commitments, not to items");
+    expect(replySystemPrompt()).toContain("commitmentsSaved");
+  });
+});
+
+describe("captureMessage: a deadline stated in the message is kept (#105)", () => {
+  it("a goal with a stated deadline keeps it, and no deadline question is asked for it", async () => {
+    const thesis: ExtractedItem = {
+      kind: "goal",
+      title: "Finish my thesis draft",
+      category: "School",
+      deadline: { localDate: "2026-12-20", statedByUser: true },
+    };
+    const { run, requests } = capture("Finish my thesis draft by December 20.", extracted(thesis), NO_PHRASING);
+    await run();
+
+    expect((await repos.goals.list()).map((goal) => goal.deadline?.source)).toEqual(["external"]);
+    expect(JSON.parse(requests[1]?.prompt ?? "{}")).toMatchObject({ questions: [] });
+  });
+
+  it("tells the extraction model that work to finish by a named date is a task with that deadline", () => {
+    expect(captureSystemPrompt()).toContain("finish my thesis draft by December 20");
+    expect(captureSystemPrompt()).toContain("keeps that date as its deadline");
+  });
+
+  it("tells the reply model never to ask for a detail the questions field does not list", () => {
+    expect(replySystemPrompt()).toContain(
+      "Never ask for a deadline, duration or working hours that questions does not list",
+    );
   });
 });

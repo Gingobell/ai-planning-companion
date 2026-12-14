@@ -93,16 +93,24 @@ describe("undoEdit: undo the latest direct edit", () => {
     expect(undoEdit(input(removal, { blocks: [{ ...block, version: 1 }] }))).toEqual(changedSince);
   });
 
-  it("refuses to put a block back on a time that is now taken or has passed", () => {
+  it("refuses to put a block back on a time that is now taken or has ended", () => {
     const lecture: FixedCommitment = { ...block, id: "lecture", version: 1, title: "Office hours" };
     const latest = edit([{ target: "time-block", before: block, after: moved }]);
     expect(undoEdit(input(latest, { blocks: [moved], commitments: [lecture] }))).toEqual({
       kind: "conflict",
       conflict: { reason: "block-time", conflict: { reason: "overlaps-commitment", other: lecture } },
     });
-    expect(undoEdit(input(latest, { blocks: [moved], now: "2026-12-04T18:00:00Z" }))).toEqual({
+    expect(undoEdit(input(latest, { blocks: [moved], now: "2026-12-04T19:00:00Z" }))).toEqual({
       kind: "conflict",
       conflict: { reason: "block-time", conflict: { reason: "in-the-past" } },
+    });
+  });
+
+  it("puts back a block that had started and has not ended, since the user moved it from there (#107)", () => {
+    const latest = edit([{ target: "time-block", before: block, after: moved }]);
+    expect(undoEdit(input(latest, { blocks: [moved], now: "2026-12-04T18:00:00Z" }))).toMatchObject({
+      kind: "undo",
+      writes: [{ target: "time-block", save: { ...block, version: 3 } }],
     });
   });
 

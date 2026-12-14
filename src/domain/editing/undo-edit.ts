@@ -73,7 +73,7 @@ export function undoEdit(input: UndoInput): UndoResult {
     if ("remove" in write) continue;
     if (write.target === "time-block") {
       const task = restoredTasks.find((candidate) => candidate.id === write.save.taskId);
-      const context = { task, blocks: restoredBlocks, commitments: input.commitments, now: input.now };
+      const context = { task, blocks: restoredBlocks, commitments: input.commitments, now: input.now, restoring: true };
       const conflict = blockTimeConflict(write.save, context);
       if (conflict !== undefined) return { kind: "conflict", conflict: { reason: "block-time", conflict } };
     } else {

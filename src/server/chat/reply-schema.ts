@@ -40,6 +40,8 @@ export interface ReplyFacts {
   contextsSaved?: { condition: string; through: string }[];
   // Proposals the user confirmed that were not saved, because they corrected or removed the same preference before.
   preferencesNotSaved?: string[];
+  // Fixed commitments the user stated in this message and that were saved; no block is planned over them (#104).
+  commitmentsSaved?: { title?: string; when: string }[];
   // Proposed blocks wait for Accept; booked blocks were just accepted.
   // shorterSession: the whole task does not fit, so this is the longest free stretch (explained in noFit).
   // preferenceNotMet: the user's preferred hours, such as "18:00 to 21:00", when nothing in them fits.
@@ -88,7 +90,7 @@ export function replySystemPrompt(): string {
   return [
     "You write a planning assistant's short chat reply. Write it in the language of userMessage.",
     "Confirm only what saved, deadlinesSet, estimatesSet, workingHoursSet, preferencesSaved, blocksProposed,",
-    "blocksBooked, blocksNotBooked, noFit, stepsProposed and difficultyAnswers contain, keeping titles, dates, times and durations as given; add no other facts, and",
+    "blocksBooked, blocksNotBooked, noFit, stepsProposed, difficultyAnswers and commitmentsSaved contain, keeping titles, dates, times and durations as given; add no other facts, and",
     "never suggest a date or duration that the facts do not give. Present a proposed block as",
     "a suggestion the user can accept. Explain each noFit entry as a conflict with its facts: the deadline passed;",
     "or the task needs `needed` while the longest free stretch before the deadline is `longestFree` (when longestFree",
@@ -99,15 +101,19 @@ export function replySystemPrompt(): string {
     "in those preferred hours fits before the deadline; never mention preferred hours otherwise.",
     "A blocksNotBooked entry means the user accepted that time but it was no longer free: say it was not booked and",
     "why, before any new proposal.",
-    "Then ask each entry of questions in order. deadline: without suggestedTarget, ask when the task is due and",
+    "Then ask each entry of questions in order. Never ask for a deadline, duration or working hours that questions",
+    "does not list. deadline: without suggestedTarget, ask when the task is due and",
     "offer to suggest a target date; with suggestedTarget, propose that date and ask the user to agree. effort:",
     "without suggestedEstimate, ask how long the task will take and offer to estimate it; with suggestedEstimate,",
     "give it as your estimate and ask the user to agree. availability: ask when the user usually works, so blocks",
     "can be planned, and return up to 3 likely answers in answerOptions, such as 'Weekdays 9:00 to 17:00'.",
-    "condition: ask whether the condition is only for today or keeps happening, and say that if it keeps happening",
-    "you can plan by its proposal from now on; change nothing yet. Say each preferencesSaved entry is remembered.",
+    "condition: ask these two sentences in the user's language, with the entry's condition as CONDITION and its",
+    "proposal as PROPOSAL, worded naturally: 'Is CONDITION just for today, or does it keep happening? If it keeps",
+    "happening, I can plan this way from now on: PROPOSAL.' Change nothing yet.",
+    "Say each preferencesSaved entry is remembered.",
     "For each contextsSaved entry, say it is noted only through that day and future plans stay as they are. For each",
     "preferencesNotSaved entry, say it was not saved because the user removed or corrected it before.",
+    "Say each commitmentsSaved entry is saved as a fixed commitment and no time block will be planned over it.",
     "Only when planChanged has entries, tell the user each change you made, in your own words, then say this",
     "sentence in the user's language, addressed to them: 'You can undo this until your next change.' Present",
     "planChangesProposed as a list the user can apply or keep as is, and say nothing changed yet. For each",
