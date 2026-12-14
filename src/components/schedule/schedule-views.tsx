@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import type { DayItem, ScheduleItem } from "@/domain/schedule/day-items";
 import { assignLanes } from "@/domain/schedule/lanes";
 import { BlockEditor } from "@/components/schedule/block-editor";
+import { CommitmentEditor } from "@/components/schedule/commitment-form";
 
 // The today list and the week grid (#15). Kinds are told apart by a word as well as by color (DESIGN.md color
 // meanings): task blocks are accent, fixed commitments neutral with "Fixed", proposals blue with "Proposed".
@@ -24,9 +25,10 @@ function Tag({ kind }: { kind: ScheduleItem["kind"] }) {
   );
 }
 
-// Only saved task blocks are edited here; proposals are answered in chat and fixed commitments are not blocks.
+// Saved task blocks can be moved or removed and fixed commitments removed; proposals are answered in chat.
 function Editor({ item, timeZone }: { item: ScheduleItem; timeZone: string }) {
-  if (item.kind !== "task" || item.version === undefined) return null;
+  if (item.version === undefined || item.kind === "proposed") return null;
+  if (item.kind === "fixed") return <CommitmentEditor commitment={{ ...item, version: item.version }} />;
   return <BlockEditor block={{ ...item, version: item.version }} timeZone={timeZone} />;
 }
 

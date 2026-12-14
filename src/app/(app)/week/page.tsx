@@ -7,6 +7,7 @@ import { loadSchedule } from "@/server/schedule/load";
 import { getCurrentUser } from "@/server/session";
 import { DayList, WeekGrid, type WeekDay } from "@/components/schedule/schedule-views";
 import { EditStatus } from "@/components/schedule/edit-status";
+import { CommitmentForm } from "@/components/schedule/commitment-form";
 
 const linkStyle =
   "inline-flex h-control-sm items-center rounded-md bg-surface px-pad-sm text-control font-semibold text-ink-2 shadow-raised";
@@ -44,6 +45,7 @@ async function WeekContent({ searchParams }: { searchParams: PageProps<"/week">[
         </Link>
         <p className="text-sm text-muted">Times are in your time zone, {timeZone.replaceAll("_", " ")}.</p>
       </nav>
+      <CommitmentForm today={today} />
       <EditStatus>
         <div className="hidden wide:block">
           <WeekGrid days={days} timeZone={timeZone} />

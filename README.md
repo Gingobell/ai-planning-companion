@@ -26,7 +26,7 @@ The four areas share the same tasks, schedule and preferences.
 | Area | What you can do |
 | --- | --- |
 | Chat and Mac companion | Capture a task, describe a one-time commitment with a date and times, or revise a plan in conversation. The optional [Mac companion](desktop/README.md) opens the same chat with `Cmd+Shift+Space`. |
-| Today and Week | See accepted sessions alongside fixed commitments, move a session and report progress. [View an example week](docs/evidence/22-today-week/week-wide-moved.png). |
+| Today and Week | See accepted sessions alongside fixed commitments, add or remove a fixed commitment, move a session and report progress. [View an example week](docs/evidence/22-today-week/week-wide-moved.png). |
 | Goals and tasks | Break a goal into steps, review estimates in chat, then edit, accept or reject suggestions on the Goals page. Tasks can stay undated until you provide or accept a deadline. |
 | Preferences and reminders | Save preferred working hours, correct remembered preferences and set check-in times. While the app is open, it checks for reminders and check-ins once a minute. |
 
